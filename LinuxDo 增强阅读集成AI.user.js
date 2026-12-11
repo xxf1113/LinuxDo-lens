@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LinuxDo 增强阅读 + AI总结
 // @namespace    https://linux.do/
-// @version      1.6.3
+// @version      1.6.4
 // @license      MIT
 // @description  在 LINUX DO 列表页点击标题即可弹窗预览整帖，楼中楼展示、点赞、回复、收藏、原图灯箱一应俱全，并按真实阅读节奏上报已读进度——无需离开列表页，也无需反复返回。集成 AI 网页内容总结，一键总结主贴及评论区讨论。
 // @author       Fashion
@@ -37,40 +37,69 @@
   const style = document.createElement('style');
   style.textContent = `
     .ldp-overlay{position:fixed;inset:0;z-index:2147483000;display:flex;
-      align-items:center;justify-content:center;background:rgba(0,0,0,.55);}
+      align-items:center;justify-content:center;background:rgba(15,23,42,.42);
+      -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);}
     .ldp-modal{position:relative;display:flex;flex-direction:column;
       width:90%;max-width:1000px;height:90vh;
-      border-radius:12px;overflow:hidden;
+      border-radius:16px;overflow:hidden;
+      border:1px solid color-mix(in srgb,var(--primary) 8%,transparent);
       font-size:var(--ldp-font-size,16px);
       line-height:1.65;background:var(--secondary,#fff);color:var(--primary,#222);
-      box-shadow:0 16px 50px rgba(0,0,0,.4);}
-    .ldp-header{display:flex;align-items:flex-start;gap:10px;padding:16px 20px;
-      border-bottom:1px solid var(--primary-low,#e5e5e5);}
-    .ldp-title{margin:0;font-size:18px;font-weight:700;}
-    .ldp-meta{font-size:12px;opacity:.7;margin-top:4px;}
+      box-shadow:0 20px 60px rgba(15,23,42,.18),0 4px 16px rgba(15,23,42,.06);}
+    .ldp-header{display:flex;align-items:center;gap:10px;padding:18px 28px 14px;
+      border-bottom:1px solid color-mix(in srgb,var(--primary) 8%,transparent);}
+    .ldp-title{margin:0;font-size:18px;font-weight:700;line-height:1.4;
+      letter-spacing:-.01em;}
+    .ldp-meta{font-size:12.5px;opacity:.6;margin-top:4px;}
     .ldp-head-btns{display:flex;gap:8px;align-items:center;}
-    .ldp-close{cursor:pointer;border:none;background:transparent;font-size:22px;
-      line-height:1;color:inherit;padding:0 4px;}
+    .ldp-close{width:32px;height:32px;flex:none;display:inline-flex;
+      align-items:center;justify-content:center;cursor:pointer;
+      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
+      border-radius:50%;background:transparent;font-size:19px;line-height:1;
+      color:var(--primary-medium,#4b5563);padding:0;transition:background .15s,color .15s;}
+    .ldp-close:hover{background:var(--primary-very-low,#f3f4f6);color:var(--primary,#111827);}
     .ldp-body{flex:1;min-height:0;position:relative;
-      padding:8px 20px 20px;overflow-y:auto;overscroll-behavior:contain;}
+      padding:18px 36px 28px;overflow-y:auto;overscroll-behavior:contain;
+      scrollbar-width:thin;}
+    .ldp-body::-webkit-scrollbar{width:8px;}
+    .ldp-body::-webkit-scrollbar-thumb{
+      background:color-mix(in srgb,var(--primary) 16%,transparent);
+      border-radius:8px;border:2px solid transparent;background-clip:padding-box;}
+    .ldp-body::-webkit-scrollbar-track{background:transparent;}
+    @media (max-width:720px){
+      .ldp-header{padding:14px 18px 12px;}
+      .ldp-body{padding:14px 18px 20px;}
+    }
 
     /* 楼层滑动跳转条（仿 L 站原生） */
-    .ldp-slider{position:absolute;top:0;right:0;bottom:0;width:22px;z-index:8;
-      display:flex;flex-direction:column;align-items:center;}
+    .ldp-slider{position:absolute;top:0;right:16px;bottom:0;width:36px;z-index:8;
+      display:flex;flex-direction:column;align-items:center;
+      pointer-events:none;}
     .ldp-slider[hidden]{display:none;}
-    .ldp-slider-track{position:absolute;top:8px;bottom:8px;left:50%;
-      width:4px;transform:translateX(-50%);border-radius:2px;
-      background:var(--primary-low,#ddd);}
-    .ldp-slider-thumb{position:absolute;left:50%;width:auto;min-width:18px;
-      height:18px;padding:0 5px;border-radius:9px;background:var(--tertiary,#08c);
-      transform:translate(-50%,-50%);cursor:grab;pointer-events:auto;
-      box-shadow:0 1px 4px rgba(0,0,0,.3);transition:transform .1s;
-      border:2px solid var(--secondary,#fff);color:#fff;font-size:10px;font-weight:700;
-      line-height:18px;text-align:center;white-space:nowrap;user-select:none;}
-    .ldp-slider-thumb:active{cursor:grabbing;transform:translate(-50%,-50%) scale(1.1);}
-    .ldp-slider-tip{position:absolute;right:28px;background:var(--primary,#222);
+    .ldp-slider-track{position:absolute;top:24px;bottom:24px;left:50%;
+      width:2px;transform:translateX(-50%);border-radius:2px;
+      background:color-mix(in srgb,var(--primary) 14%,transparent);
+      opacity:0;transition:opacity .15s;pointer-events:auto;}
+    .ldp-slider-track::before{content:"";position:absolute;left:50%;top:-8px;
+      bottom:-8px;width:16px;transform:translateX(-50%);}
+    .ldp-slider:hover .ldp-slider-track,.ldp-slider-track:hover,
+    .ldp-slider.dragging .ldp-slider-track{opacity:1;}
+    .ldp-slider-thumb{position:absolute;left:50%;transform:translate(-50%,-50%);
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      min-width:34px;height:auto;padding:7px 6px;gap:4px;border-radius:999px;
+      background:var(--secondary,#fff);color:var(--primary,#111827);
+      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
+      box-shadow:0 2px 10px rgba(15,23,42,.08);cursor:grab;pointer-events:auto;
+      font-size:12px;font-weight:600;line-height:1.15;
+      transition:transform .1s,box-shadow .15s;white-space:nowrap;user-select:none;}
+    .ldp-slider-thumb:hover{box-shadow:0 4px 14px rgba(15,23,42,.14);}
+    .ldp-slider-thumb:active{cursor:grabbing;transform:translate(-50%,-50%) scale(1.06);}
+    .ldp-slider-sep{width:14px;height:1px;
+      background:color-mix(in srgb,var(--primary) 14%,transparent);}
+    .ldp-slider-total{opacity:.5;font-size:11px;font-weight:500;}
+    .ldp-slider-tip{position:absolute;right:44px;background:var(--primary,#222);
       color:var(--secondary,#fff);font-size:12px;font-weight:600;padding:3px 8px;
-      border-radius:4px;white-space:nowrap;transform:translateY(-50%);opacity:0;
+      border-radius:6px;white-space:nowrap;transform:translateY(-50%);opacity:0;
       transition:opacity .15s;pointer-events:none;}
     .ldp-slider-tip.show{opacity:1;}
     .ldp-slider-tip::after{content:"";position:absolute;right:-5px;top:50%;
@@ -79,27 +108,30 @@
 
     /* 底部悬浮操作栏 */
     .ldp-footer{flex:none;display:flex;align-items:center;justify-content:space-around;
-      padding:12px 24px;border-top:1px solid var(--primary-low,#eee);
+      gap:4px;padding:10px 24px;
+      border-top:1px solid color-mix(in srgb,var(--primary) 8%,transparent);
       background:var(--secondary,#fff);}
     .ldp-fbtn{background:transparent;border:none;cursor:pointer;display:flex;
-      align-items:center;gap:8px;font-size:.95rem;color:var(--primary-medium,#666);
-      padding:8px 16px;border-radius:6px;transition:all .2s ease;font-weight:600;
+      align-items:center;gap:6px;font-size:13.5px;font-weight:500;
+      color:var(--primary-medium,#4b5563);
+      padding:7px 14px;border-radius:8px;transition:background .15s,color .15s;
       white-space:nowrap;text-decoration:none;}
-    .ldp-fbtn:hover{background:var(--primary-low,#f0f0f0);color:var(--tertiary,#3b82f6);}
-    .ldp-fbtn svg{width:18px;height:18px;fill:currentColor;flex:none;}
+    .ldp-fbtn:hover{background:var(--primary-very-low,#f3f4f6);color:var(--primary,#111827);}
+    .ldp-fbtn svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;
+      stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;}
     .ldp-fbtn:disabled{cursor:default;opacity:.5;pointer-events:none;}
     .ldp-fbtn.loading{opacity:.6;pointer-events:none;}
-    .ldp-fbtn.liked{color:#e74c3c;}
-    .ldp-fbtn.liked svg{fill:#e74c3c;}
-    .ldp-fbtn.bookmarked{color:var(--tertiary,#3b82f6);}
-    .ldp-fbtn.bookmarked svg{fill:var(--tertiary,#3b82f6);}
+    .ldp-fbtn.liked{color:#ef4444;}
+    .ldp-fbtn.liked svg{fill:#ef4444;stroke:#ef4444;}
+    .ldp-fbtn.bookmarked{color:var(--tertiary,#2563eb);}
+    .ldp-fbtn.bookmarked svg{fill:var(--tertiary,#2563eb);stroke:var(--tertiary,#2563eb);}
 
     /* 楼主帖自身的点赞/回复按钮已挪到底部操作栏，这里隐藏原位置 */
     .ldp-topic > .ldp-post > .ldp-actions{display:none;}
 
     /* 骨架屏 */
     .ldp-loadmask{position:absolute;inset:0;z-index:5;
-      padding:8px 20px 20px;overflow:hidden;
+      padding:18px 36px 28px;overflow:hidden;
       background:var(--secondary,#fff);color:inherit;}
     .ldp-loadmask.hide{opacity:0;pointer-events:none;transition:opacity .25s ease;}
     .ldp-sk{position:relative;overflow:hidden;border-radius:6px;
@@ -125,31 +157,38 @@
     .ldp-sk-cbody{flex:1;}
 
     /* 楼主帖区块 */
-    .ldp-topic{padding:4px 0 14px;}
-    .ldp-topic .ldp-post{border-bottom:none;}
+    .ldp-topic{padding:4px 0 18px;margin-bottom:4px;
+      border-bottom:1px solid color-mix(in srgb,var(--primary) 8%,transparent);}
+    .ldp-topic .ldp-post{padding:0;border-bottom:none;}
 
-    /* 评论区分隔 + 左上角"评论"标题 */
-    .ldp-comments-header{display:flex;align-items:center;gap:8px;
-      margin:6px 0 2px;padding-top:14px;border-top:2px solid var(--primary-low,#e0e0e0);
-      font-size:16px;font-weight:700;letter-spacing:.5px;}
-    .ldp-comments-header::before{content:"💬";font-size:14px;}
-    .ldp-comments-count{font-size:12px;font-weight:500;opacity:.6;}
+    /* 评论区分隔：弱化为浅灰小标签 */
+    .ldp-comments-header{display:flex;align-items:baseline;gap:6px;
+      margin:0;padding:10px 0 4px;border-top:none;
+      font-size:12px;font-weight:600;letter-spacing:.02em;opacity:.55;}
+    .ldp-comments-count{font-size:12px;font-weight:500;opacity:.8;}
     .ldp-comments{padding-top:4px;}
     .ldp-comments-empty{padding:18px 0;text-align:center;opacity:.5;font-size:13px;}
 
-    .ldp-post{padding:12px 0 12px 12px;border-bottom:1px solid var(--primary-low,#eee);}
+    .ldp-post{padding:16px 0;
+      border-bottom:1px solid color-mix(in srgb,var(--primary) 7%,transparent);}
     .ldp-post.ldp-flash{animation:ldp-flash-bg 1.6s ease;}
     @keyframes ldp-flash-bg{
       0%{background:rgba(8,132,255,.16);}
       100%{background:transparent;}
     }
     .ldp-post-head{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
-    .ldp-avatar{width:28px;height:28px;border-radius:50%;}
+    .ldp-avatar{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;}
     .ldp-author{font-weight:600;}
-    .ldp-op{font-size:11px;font-weight:700;color:#fff;background:var(--tertiary,#08c);
-      border-radius:4px;padding:1px 6px;letter-spacing:.5px;}
-    .ldp-me{font-size:11px;font-weight:700;color:#fff;background:#3ea66b;
-      border-radius:4px;padding:1px 6px;letter-spacing:.5px;}
+    .ldp-op{font-size:11px;font-weight:600;letter-spacing:.3px;
+      color:var(--tertiary,#2563eb);
+      background:color-mix(in srgb,var(--tertiary,#2563eb) 10%,transparent);
+      border:1px solid color-mix(in srgb,var(--tertiary,#2563eb) 28%,transparent);
+      border-radius:5px;padding:1px 6px;}
+    .ldp-me{font-size:11px;font-weight:600;letter-spacing:.3px;
+      color:var(--success,#16a34a);
+      background:color-mix(in srgb,var(--success,#16a34a) 10%,transparent);
+      border:1px solid color-mix(in srgb,var(--success,#16a34a) 28%,transparent);
+      border-radius:5px;padding:1px 6px;}
     .ldp-user{font-size:12px;opacity:.6;}
     .ldp-time{font-size:12px;opacity:.55;}
     .ldp-floor{font-size:12px;opacity:.5;margin-left:auto;
@@ -176,19 +215,27 @@
     .ldp-content video{display:block;width:100%;max-width:100%;max-height:70vh;background:#000;}
     .ldp-content pre{overflow:auto;background:var(--primary-very-low,#f6f6f6);
       padding:10px;border-radius:6px;}
-    .ldp-children{margin-left:22px;
-      border-left:1px solid var(--tertiary,#08c);}
-    .ldp-actions{display:flex;gap:14px;margin-top:8px;font-size:12px;align-items:center;}
+    .ldp-children{margin:10px 0 0 14px;padding-left:16px;
+      border-left:1.5px solid color-mix(in srgb,var(--primary) 12%,transparent);}
+    .ldp-children > .ldp-post{padding:12px 16px;margin-bottom:8px;border-bottom:none;
+      border-radius:10px;
+      background:color-mix(in srgb,var(--primary) 2.5%,var(--secondary,#fff));}
+    .ldp-actions{display:flex;gap:10px;margin-top:8px;font-size:12px;align-items:center;}
     .ldp-btn{cursor:pointer;border:none;background:transparent;color:inherit;
-      opacity:.7;display:inline-flex;align-items:center;gap:4px;padding:2px 4px;}
-    .ldp-btn:hover{opacity:1;}
+      opacity:.7;display:inline-flex;align-items:center;gap:4px;
+      padding:3px 7px;border-radius:6px;transition:background .15s,opacity .15s;}
+    .ldp-btn:hover{opacity:1;background:var(--primary-very-low,#f3f4f6);}
+    .ldp-btn svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.75;
+      stroke-linecap:round;stroke-linejoin:round;}
     .ldp-btn:disabled{cursor:default;opacity:.4;}
-    .ldp-like.liked{color:var(--love,#e25822);opacity:1;font-weight:600;}
+    .ldp-like.liked{color:#ef4444;opacity:1;font-weight:600;}
+    .ldp-like.liked svg{fill:#ef4444;stroke:#ef4444;}
 
     .ldp-replybox{margin-top:8px;display:none;position:relative;}
     .ldp-replybox.open{display:block;}
     .ldp-replybox textarea{width:100%;min-height:90px;box-sizing:border-box;
-      border:1px solid var(--primary-low,#ccc);border-radius:6px;padding:8px;
+      border:1px solid color-mix(in srgb,var(--primary) 14%,transparent);
+      border-radius:8px;padding:9px 11px;
       font:inherit;background:var(--secondary,#fff);color:inherit;resize:vertical;}
     .ldp-replybox textarea.uploading{opacity:0.6;pointer-events:none;}
     .ldp-send{margin-top:6px;background:var(--tertiary,#08c);color:#fff;border:none;
@@ -229,22 +276,26 @@
       background:transparent;color:#fff;font-size:30px;line-height:1;}
 
     /* 楼中楼"展示更多回复"按钮 */
-    .ldp-sub-actions{margin-left:22px;padding-left:14px;margin-top:2px;display:none;}
+    .ldp-sub-actions{margin-left:30px;padding-left:0;margin-top:2px;display:none;}
     .ldp-load-more-replies{font-size:12px;color:var(--tertiary,#08c);font-weight:600;
       opacity:.9;padding:4px 0;}
     .ldp-load-more-replies:hover{opacity:1;text-decoration:underline;}
-    .ldp-sub-loading{font-size:12px;opacity:.5;margin-left:22px;padding-left:14px;
+    .ldp-sub-loading{font-size:12px;opacity:.5;margin-left:30px;padding-left:0;
       margin-top:2px;display:none;}
 
     /* ============ Boost 样式 ============ */
-    .ldp-boosts-list{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:6px;min-height:0;}
-    .ldp-boost-bubble{display:inline-flex;align-items:center;gap:4px;
-      padding:3px 8px 3px 4px;border:none;
-      background:rgba(128,128,128,.1);border-radius:50px;
-      font-size:14px;line-height:1.4;cursor:default;position:relative;
-      transition:background .15s;}
-    .ldp-boost-bubble:hover{background:rgba(128,128,128,.18);}
-    .ldp-b-avatar{width:18px;height:18px;border-radius:50%;flex:none;display:block;}
+    .ldp-boosts-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;min-height:0;}
+    .ldp-boosts-list:empty{display:none;}
+    .ldp-boost-bubble{display:inline-flex;align-items:center;gap:5px;
+      padding:3px 9px 3px 4px;border-radius:999px;
+      background:var(--secondary,#fff);
+      border:1px solid color-mix(in srgb,var(--primary) 10%,transparent);
+      box-shadow:0 1px 2px rgba(0,0,0,.02);
+      font-size:12.5px;line-height:1.35;cursor:default;position:relative;
+      transition:background .15s,border-color .15s;}
+    .ldp-boost-bubble:hover{background:var(--primary-very-low,#f8fafc);
+      border-color:color-mix(in srgb,var(--primary) 18%,transparent);}
+    .ldp-b-avatar{width:16px;height:16px;border-radius:50%;flex:none;display:block;}
     .ldp-boost-bubble p{margin:0;display:inline-flex;gap:2px;align-items:center;flex-wrap:wrap;}
     .ldp-boost-bubble p img.emoji{width:14px;height:14px;margin:0;vertical-align:middle;}
     .ldp-boost-del{cursor:pointer;margin-left:2px;opacity:0;font-size:13px;
@@ -278,29 +329,35 @@
     /* ============ AI 总结面板 ============ */
     .ldp-ai-overlay{position:absolute;inset:0;z-index:20;display:flex;
       flex-direction:column;background:var(--secondary,#fff);
-      border-radius:12px;overflow:hidden;}
+      border-radius:16px;overflow:hidden;}
     .ldp-ai-overlay[hidden]{display:none;}
     .ldp-ai-header{display:flex;align-items:center;gap:10px;
-      padding:12px 20px;border-bottom:1px solid var(--primary-low,#e5e5e5);
-      background:var(--primary-very-low,#fafafa);flex-shrink:0;}
+      padding:14px 24px;
+      border-bottom:1px solid color-mix(in srgb,var(--primary) 8%,transparent);
+      background:var(--secondary,#fff);flex-shrink:0;}
     .ldp-ai-title{font-size:16px;font-weight:700;flex:1;display:flex;
       align-items:center;gap:8px;}
     .ldp-ai-title .ldp-ai-token{font-size:11px;font-weight:400;
       opacity:.6;}
     .ldp-ai-head-btns{display:flex;gap:6px;align-items:center;}
-    .ldp-ai-head-btns button{cursor:pointer;border:1px solid var(--primary-low,#ddd);
+    .ldp-ai-head-btns button{cursor:pointer;
+      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
       background:var(--secondary,#fff);color:var(--primary-medium,#666);
-      border-radius:6px;padding:4px 10px;font-size:12px;transition:all .2s;
+      border-radius:7px;padding:4px 10px;font-size:12px;
+      transition:background .15s,color .15s,border-color .15s;
       display:inline-flex;align-items:center;gap:4px;line-height:1.4;}
-    .ldp-ai-head-btns button:hover{color:var(--tertiary,#1677ff);
-      border-color:var(--tertiary,#1677ff);}
-    .ldp-ai-head-btns .ldp-ai-close{font-size:20px;border:none;
-      background:transparent;padding:0 6px;line-height:1;}
-    .ldp-ai-head-btns .ldp-ai-close:hover{color:#ff4d4f;background:#fff2f0;}
-    .ldp-ai-content{flex:1;overflow-y:auto;padding:20px 24px;
+    .ldp-ai-head-btns button:hover{background:var(--primary-very-low,#f3f4f6);
+      color:var(--primary,#111827);
+      border-color:color-mix(in srgb,var(--primary) 18%,transparent);}
+    .ldp-ai-head-btns .ldp-ai-close{width:30px;height:30px;padding:0;font-size:19px;
+      border-radius:50%;justify-content:center;line-height:1;
+      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);}
+    .ldp-ai-head-btns .ldp-ai-close:hover{color:var(--primary,#111827);
+      background:var(--primary-very-low,#f3f4f6);}
+    .ldp-ai-content{flex:1;overflow-y:auto;padding:20px 28px;
       line-height:1.8;color:var(--primary,#222);
       font-size:calc(var(--ldp-font-size,16px) - 1px);
-      -webkit-overflow-scrolling:touch;min-height:60px;}
+      -webkit-overflow-scrolling:touch;min-height:60px;scrollbar-width:thin;}
     .ldp-ai-content h1{font-size:1.6em;margin:.8em 0 .6em;
       padding-bottom:.3em;border-bottom:1px solid var(--primary-low,#f0f0f0);
       font-weight:600;}
@@ -311,7 +368,8 @@
     .ldp-ai-content li{margin:.25em 0;}
     .ldp-ai-content blockquote{margin:.6em 0;padding:10px 14px;
       border-left:3px solid var(--tertiary,#1677ff);
-      background:rgba(22,119,255,.06);border-radius:0 6px 6px 0;}
+      background:color-mix(in srgb,var(--tertiary,#1677ff) 7%,transparent);
+      border-radius:0 6px 6px 0;}
     .ldp-ai-content code{background:var(--primary-very-low,#f5f5f5);
       padding:2px 6px;border-radius:4px;font-family:"SF Mono",Monaco,Menlo,Consolas,monospace;
       font-size:.9em;color:#ff4d4f;}
@@ -322,27 +380,32 @@
     .ldp-ai-content th,.ldp-ai-content td{border:1px solid var(--primary-low,#f0f0f0);
       padding:8px 10px;text-align:left;}
     .ldp-ai-content th{background:var(--primary-very-low,#fafafa);font-weight:600;}
-    .ldp-ai-footer{padding:10px 20px;border-top:1px solid var(--primary-low,#f0f0f0);
+    .ldp-ai-footer{padding:10px 24px;
+      border-top:1px solid color-mix(in srgb,var(--primary) 8%,transparent);
       display:flex;justify-content:flex-end;gap:8px;align-items:center;
-      flex-shrink:0;background:var(--primary-very-low,#fafafa);flex-wrap:wrap;}
+      flex-shrink:0;background:var(--secondary,#fff);flex-wrap:wrap;}
     .ldp-ai-footer button{padding:4px 12px;background:var(--secondary,#fff);
-      color:var(--primary-medium,#595959);border:1px solid var(--primary-low,#d9d9d9);
-      border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;
-      gap:4px;transition:all .2s;font-size:12px;height:30px;font-family:inherit;}
-    .ldp-ai-footer button:hover{color:var(--tertiary,#1677ff);
-      border-color:var(--tertiary,#1677ff);}
-    .ldp-ai-footer select{padding:4px 8px;border:1px solid var(--primary-low,#d9d9d9);
-      border-radius:6px;font-size:12px;background:var(--secondary,#fff);
+      color:var(--primary-medium,#595959);
+      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
+      border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;
+      gap:4px;transition:background .15s,color .15s;font-size:12px;height:30px;font-family:inherit;}
+    .ldp-ai-footer button:hover{color:var(--primary,#111827);
+      background:var(--primary-very-low,#f3f4f6);}
+    .ldp-ai-footer select{padding:4px 8px;
+      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
+      border-radius:7px;font-size:12px;background:var(--secondary,#fff);
       color:var(--primary-medium,#595959);height:30px;outline:none;max-width:140px;}
-    .ldp-ai-footer select:hover{border-color:var(--tertiary,#4096ff);}
+    .ldp-ai-footer select:hover{border-color:color-mix(in srgb,var(--primary) 24%,transparent);}
     .ldp-ai-loading{text-align:center;padding:28px 20px;color:var(--primary-medium,#8c8c8c);
       display:flex;flex-direction:column;align-items:center;gap:10px;}
     .ldp-ai-spinner{width:22px;height:22px;border:2px solid var(--primary-low,#f0f0f0);
       border-top-color:var(--tertiary,#1677ff);border-radius:50%;
       animation:ldp-ai-spin .8s linear infinite;}
     @keyframes ldp-ai-spin{to{transform:rotate(360deg);}}
-    .ldp-ai-error{color:#ff4d4f;padding:14px;background:#fff2f0;
-      border:1px solid #ffccc7;border-radius:6px;font-size:13px;}
+    .ldp-ai-error{color:#ef4444;padding:14px;
+      background:color-mix(in srgb,#ef4444 8%,var(--secondary,#fff));
+      border:1px solid color-mix(in srgb,#ef4444 30%,transparent);
+      border-radius:8px;font-size:13px;}
     .ldp-ai-prompt-label{font-size:12px;color:var(--primary-medium,#8c8c8c);
       white-space:nowrap;}
 
@@ -401,11 +464,12 @@
 
   /* 图标 */
   const ICONS = {
-    like: '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>',
-    reply: '<path d="M1024 640q0 94.857143-72.571429 257.714286-1.714286 4-6 13.714286t-7.714286 17.142857-7.428571 12.571429q-6.857143 9.714286-16 9.714286-8.571429 0-13.428571-5.714286t-4.857143-14.285714q0-5.142857 1.428571-15.142857t1.428571-13.428571q2.857143-38.857143 2.857143-70.285714 0-57.714286-10-103.428571t-27.714286-79.142857-45.714286-57.714286-60.285714-39.714286-76-24.285714-88-12.285714-100.285714-3.428571l-128 0 0 146.285714q0 14.857143-10.857143 25.714286t-25.714286 10.857143-25.714286-10.857143l-292.571429-292.571429q-10.857143-10.857143-10.857143-25.714286t10.857143-25.714286l292.571429-292.571429q10.857143-10.857143 25.714286-10.857143t25.714286 10.857143 10.857143 25.714286l0 146.285714 128 0q407.428571 0 500 230.285714 30.285714 76.571429 30.285714 190.285714z"/>',
-    boost: '<path d="M1010.092957 38.19946a31.779551 31.779551 0 0 0-24.399655-24.399655C921.294212 0 870.914925 0 820.715635 0c-206.397081 0-330.195331 110.398439-422.574025 255.99638H189.744557A95.998643 95.998643 0 0 0 104.005769 308.975631l-98.838602 197.597206A47.999321 47.999321 0 0 0 48.146559 575.991855h207.537065l-44.939364 44.939365a63.999095 63.999095 0 0 0 0 90.49872l101.79856 101.81856a63.999095 63.999095 0 0 0 90.51872 0L448.000905 768.309136V975.986199a47.999321 47.999321 0 0 0 69.399019 42.979392l197.397208-98.778603a95.818645 95.818645 0 0 0 52.999251-85.798787V625.571154c145.177947-92.598691 255.99638-216.796934 255.99638-422.17403 0.199997-50.399287 0.199997-100.798575-13.699806-165.197664zM767.99638 335.995249a79.998869 79.998869 0 1 1 79.998869-79.998869 79.998869 79.998869 0 0 1-79.998869 79.998869z"/>',
-    bookmark: '<path d="M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z"/>',
-    newTab: '<path d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/>'
+    like: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    reply: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    boost: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
+    bookmark: '<path d="m19 21-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+    newTab: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    sparkles: '<path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/>'
   };
 
   /* ============ 2. 工具函数 ============ */
@@ -910,14 +974,14 @@
       <div class="ldp-actions">
         <button class="ldp-btn ldp-like ${acted ? 'liked' : ''}"
           data-acted="${acted ? '1' : '0'}" ${canAct || acted ? '' : 'disabled'} title="点赞">
-            <svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:currentColor;vertical-align:middle;">${ICONS.like}</svg>
+            <svg viewBox="0 0 24 24" style="width:14px;height:14px;vertical-align:middle;">${ICONS.like}</svg>
           <span class="ldp-like-count">${count}</span>
         </button>
         <button class="ldp-btn ldp-replybtn" title="回复">
-            <svg viewBox="0 0 1024 1024" style="width:12px;height:12px;fill:currentColor;vertical-align:middle;">${ICONS.reply}</svg>
+            <svg viewBox="0 0 24 24" style="width:14px;height:14px;vertical-align:middle;">${ICONS.reply}</svg>
         </button>
         <button class="ldp-btn ldp-boost-btn" ${canBoost ? '' : 'disabled'} title="Boost">
-          <svg viewBox="0 0 1024 1024" style="width:12px;height:12px;fill:currentColor;vertical-align:middle;">${ICONS.boost}</svg>
+          <svg viewBox="0 0 24 24" style="width:14px;height:14px;vertical-align:middle;">${ICONS.boost}</svg>
         </button>
       </div>
       <div class="ldp-children"></div>
@@ -1624,13 +1688,28 @@
       1, Math.min(totalFloors, Math.round(1 + ratio * (totalFloors - 1)))
     );
 
+    const setThumbContent = (floor) => {
+      let currentEl = thumb.querySelector('.ldp-slider-current');
+      if (!currentEl) {
+        thumb.innerHTML =
+          '<span class="ldp-slider-current"></span>' +
+          '<span class="ldp-slider-sep"></span>' +
+          '<span class="ldp-slider-total"></span>';
+        currentEl = thumb.querySelector('.ldp-slider-current');
+      }
+      currentEl.textContent = String(floor);
+      const totalEl = thumb.querySelector('.ldp-slider-total');
+      if (totalEl) totalEl.textContent = String(totalFloors);
+    };
+
     const paint = (floor, showTip = false) => {
       currentFloor = Math.max(1, Math.min(totalFloors, Number(floor) || 1));
       const ratio = totalFloors > 1 ? (currentFloor - 1) / (totalFloors - 1) : 0;
-      const trackHeight = track.offsetHeight || nav.offsetHeight;
-      const y = 8 + Math.max(0, Math.min(1, ratio)) * trackHeight;
+      const trackTop = track.offsetTop || 24;
+      const trackHeight = track.offsetHeight || Math.max(0, nav.clientHeight - 48);
+      const y = trackTop + Math.max(0, Math.min(1, ratio)) * trackHeight;
       thumb.style.top = `${y}px`;
-      thumb.textContent = String(currentFloor);
+      setThumbContent(currentFloor);
       tip.textContent = `#${currentFloor}`;
       tip.style.top = `${y}px`;
       if (showTip) tip.classList.add('show');
@@ -1664,11 +1743,12 @@
       if (!dragging) return;
       event.preventDefault();
       const rect = track.getBoundingClientRect();
+      const navRect = nav.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
       lastTargetFloor = floorFromRatio(ratio);
-      const y = 8 + ratio * rect.height;
+      const y = rect.top - navRect.top + ratio * rect.height;
       thumb.style.top = `${y}px`;
-      thumb.textContent = String(lastTargetFloor);
+      setThumbContent(lastTargetFloor);
       tip.textContent = `#${lastTargetFloor}`;
       tip.style.top = `${y}px`;
       tip.classList.add('show');
@@ -1678,6 +1758,7 @@
       if (!dragging) return;
       dragging = false;
       suppressClick = true;
+      nav.classList.remove('dragging');
       thumb.style.cursor = 'grab';
       tip.classList.remove('show');
       document.removeEventListener('pointermove', onPointerMove);
@@ -1690,6 +1771,7 @@
       event.stopPropagation();
       dragging = true;
       lastTargetFloor = currentFloor;
+      nav.classList.add('dragging');
       thumb.style.cursor = 'grabbing';
       tip.classList.add('show');
       document.addEventListener('pointermove', onPointerMove);
@@ -1698,7 +1780,7 @@
 
     nav.addEventListener('click', (event) => {
       if (suppressClick) { suppressClick = false; return; }
-      if (event.target === thumb) return;
+      if (event.target.closest('.ldp-slider-thumb')) return;
       const rect = track.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
       navigateToFloor(floorFromRatio(ratio));
@@ -1808,24 +1890,24 @@
         </div>
         <div class="ldp-footer" hidden>
           <button class="ldp-fbtn ldp-f-like" disabled title="点赞">
-            <svg viewBox="0 0 24 24" fill="currentColor">${ICONS.like}</svg>
+            <svg viewBox="0 0 24 24">${ICONS.like}</svg>
             <span class="ldp-f-like-count">0</span>
           </button>
           <button class="ldp-fbtn ldp-f-reply" title="回复帖子">
-            <svg viewBox="0 0 1024 1024" fill="currentColor">${ICONS.reply}</svg>
+            <svg viewBox="0 0 24 24">${ICONS.reply}</svg>
             <span class="ldp-f-reply-count">0</span>
           </button>
           <button class="ldp-fbtn ldp-f-boost" title="给楼主发送Boost">
-            <svg viewBox="0 0 1024 1024" style="width:16px;height:16px;">${ICONS.boost}</svg>
+            <svg viewBox="0 0 24 24">${ICONS.boost}</svg>
           </button>
           <button class="ldp-fbtn ldp-f-bookmark" title="加入书签">
-            <svg viewBox="0 0 24 24" fill="currentColor">${ICONS.bookmark}</svg>
+            <svg viewBox="0 0 24 24">${ICONS.bookmark}</svg>
           </button>
           <a class="ldp-fbtn ldp-f-open" href="#" target="_blank" rel="noopener" title="打开原贴">
-            <svg viewBox="0 0 24 24" fill="currentColor">${ICONS.newTab}</svg>
+            <svg viewBox="0 0 24 24">${ICONS.newTab}</svg>
           </a>
           <button class="ldp-fbtn ldp-f-aisummary" title="AI 总结本帖">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
+            <svg viewBox="0 0 24 24">${ICONS.sparkles}</svg>
             <span>AI总结</span>
           </button>
         </div>
