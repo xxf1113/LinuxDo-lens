@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LinuxDo 增强阅读 + AI总结
 // @namespace    https://linux.do/
-// @version      1.6.5
+// @version      1.6.6
 // @license      MIT
 // @description  在 LINUX DO 列表页点击标题即可弹窗预览整帖，楼中楼展示、点赞、回复、收藏、原图灯箱一应俱全，并按真实阅读节奏上报已读进度——无需离开列表页，也无需反复返回。集成 AI 网页内容总结，一键总结主贴及评论区讨论。
 // @author       Fashion
@@ -72,7 +72,7 @@
     }
 
     /* 楼层滑动跳转条（仿 L 站原生） */
-    .ldp-slider{position:absolute;top:0;right:16px;bottom:0;width:36px;z-index:8;
+    .ldp-slider{position:absolute;top:0;right:12px;bottom:0;width:20px;z-index:8;
       display:flex;flex-direction:column;align-items:center;
       pointer-events:none;}
     .ldp-slider[hidden]{display:none;}
@@ -86,18 +86,18 @@
     .ldp-slider.dragging .ldp-slider-track{opacity:1;}
     .ldp-slider-thumb{position:absolute;left:50%;transform:translate(-50%,-50%);
       display:flex;flex-direction:column;align-items:center;justify-content:center;
-      min-width:26px;height:64px;padding:0 4px;gap:5px;border-radius:999px;
+      min-width:24px;height:64px;padding:0 2px;gap:4px;border-radius:999px;
       background:var(--secondary,#fff);color:var(--primary,#111827);
       border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
       box-shadow:0 2px 10px rgba(15,23,42,.08);cursor:grab;pointer-events:auto;
-      font-size:12px;font-weight:600;line-height:1.1;
+      font-size:11px;font-weight:600;line-height:1.1;
       transition:transform .1s,box-shadow .15s;white-space:nowrap;user-select:none;}
     .ldp-slider-thumb:hover{box-shadow:0 4px 14px rgba(15,23,42,.14);}
     .ldp-slider-thumb:active{cursor:grabbing;transform:translate(-50%,-50%) scale(1.06);}
-    .ldp-slider-sep{width:12px;height:1px;
+    .ldp-slider-sep{width:10px;height:1px;
       background:color-mix(in srgb,var(--primary) 14%,transparent);}
-    .ldp-slider-total{opacity:.5;font-size:10.5px;font-weight:500;}
-    .ldp-slider-tip{position:absolute;right:44px;background:var(--primary,#222);
+    .ldp-slider-total{opacity:.5;font-size:10px;font-weight:500;}
+    .ldp-slider-tip{position:absolute;right:40px;background:var(--primary,#222);
       color:var(--secondary,#fff);font-size:12px;font-weight:600;padding:3px 8px;
       border-radius:6px;white-space:nowrap;transform:translateY(-50%);opacity:0;
       transition:opacity .15s;pointer-events:none;}
