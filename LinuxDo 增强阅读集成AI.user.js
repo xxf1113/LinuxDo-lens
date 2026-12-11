@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LinuxDo 增强阅读 + AI总结
 // @namespace    https://linux.do/
-// @version      1.6.4
+// @version      1.6.5
 // @license      MIT
 // @description  在 LINUX DO 列表页点击标题即可弹窗预览整帖，楼中楼展示、点赞、回复、收藏、原图灯箱一应俱全，并按真实阅读节奏上报已读进度——无需离开列表页，也无需反复返回。集成 AI 网页内容总结，一键总结主贴及评论区讨论。
 // @author       Fashion
@@ -76,7 +76,7 @@
       display:flex;flex-direction:column;align-items:center;
       pointer-events:none;}
     .ldp-slider[hidden]{display:none;}
-    .ldp-slider-track{position:absolute;top:24px;bottom:24px;left:50%;
+    .ldp-slider-track{position:absolute;top:34px;bottom:34px;left:50%;
       width:2px;transform:translateX(-50%);border-radius:2px;
       background:color-mix(in srgb,var(--primary) 14%,transparent);
       opacity:0;transition:opacity .15s;pointer-events:auto;}
@@ -86,17 +86,17 @@
     .ldp-slider.dragging .ldp-slider-track{opacity:1;}
     .ldp-slider-thumb{position:absolute;left:50%;transform:translate(-50%,-50%);
       display:flex;flex-direction:column;align-items:center;justify-content:center;
-      min-width:34px;height:auto;padding:7px 6px;gap:4px;border-radius:999px;
+      min-width:26px;height:64px;padding:0 4px;gap:5px;border-radius:999px;
       background:var(--secondary,#fff);color:var(--primary,#111827);
       border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
       box-shadow:0 2px 10px rgba(15,23,42,.08);cursor:grab;pointer-events:auto;
-      font-size:12px;font-weight:600;line-height:1.15;
+      font-size:12px;font-weight:600;line-height:1.1;
       transition:transform .1s,box-shadow .15s;white-space:nowrap;user-select:none;}
     .ldp-slider-thumb:hover{box-shadow:0 4px 14px rgba(15,23,42,.14);}
     .ldp-slider-thumb:active{cursor:grabbing;transform:translate(-50%,-50%) scale(1.06);}
-    .ldp-slider-sep{width:14px;height:1px;
+    .ldp-slider-sep{width:12px;height:1px;
       background:color-mix(in srgb,var(--primary) 14%,transparent);}
-    .ldp-slider-total{opacity:.5;font-size:11px;font-weight:500;}
+    .ldp-slider-total{opacity:.5;font-size:10.5px;font-weight:500;}
     .ldp-slider-tip{position:absolute;right:44px;background:var(--primary,#222);
       color:var(--secondary,#fff);font-size:12px;font-weight:600;padding:3px 8px;
       border-radius:6px;white-space:nowrap;transform:translateY(-50%);opacity:0;
@@ -1705,8 +1705,8 @@
     const paint = (floor, showTip = false) => {
       currentFloor = Math.max(1, Math.min(totalFloors, Number(floor) || 1));
       const ratio = totalFloors > 1 ? (currentFloor - 1) / (totalFloors - 1) : 0;
-      const trackTop = track.offsetTop || 24;
-      const trackHeight = track.offsetHeight || Math.max(0, nav.clientHeight - 48);
+      const trackTop = track.offsetTop || 34;
+      const trackHeight = track.offsetHeight || Math.max(0, nav.clientHeight - 68);
       const y = trackTop + Math.max(0, Math.min(1, ratio)) * trackHeight;
       thumb.style.top = `${y}px`;
       setThumbContent(currentFloor);
