@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LinuxDo 增强阅读 + AI总结
 // @namespace    https://linux.do/
-// @version      1.6.6
+// @version      1.6.7
 // @license      MIT
 // @description  在 LINUX DO 列表页点击标题即可弹窗预览整帖，楼中楼展示、点赞、回复、收藏、原图灯箱一应俱全，并按真实阅读节奏上报已读进度——无需离开列表页，也无需反复返回。集成 AI 网页内容总结，一键总结主贴及评论区讨论。
 // @author       Fashion
@@ -177,7 +177,13 @@
       100%{background:transparent;}
     }
     .ldp-post-head{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
-    .ldp-avatar{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;}
+    .ldp-avatar-link{display:inline-flex;align-items:center;justify-content:center;
+      flex:none;border-radius:50%;text-decoration:none;cursor:pointer;
+      transition:transform .15s ease,box-shadow .15s ease,opacity .15s ease;}
+    .ldp-avatar-link:hover{transform:scale(1.05);
+      box-shadow:0 0 0 2px color-mix(in srgb,var(--tertiary,#2563eb) 35%,transparent);}
+    .ldp-avatar-link:focus-visible{outline:2px solid var(--tertiary,#2563eb);outline-offset:2px;}
+    .ldp-avatar{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;display:block;}
     .ldp-author{font-weight:600;}
     .ldp-op{font-size:11px;font-weight:600;letter-spacing:.3px;
       color:var(--tertiary,#2563eb);
@@ -295,6 +301,12 @@
       transition:background .15s,border-color .15s;}
     .ldp-boost-bubble:hover{background:var(--primary-very-low,#f8fafc);
       border-color:color-mix(in srgb,var(--primary) 18%,transparent);}
+    .ldp-b-avatar-link{display:inline-flex;align-items:center;justify-content:center;
+      flex:none;border-radius:50%;text-decoration:none;cursor:pointer;
+      transition:transform .15s ease,box-shadow .15s ease;}
+    .ldp-b-avatar-link:hover{transform:scale(1.08);
+      box-shadow:0 0 0 1.5px color-mix(in srgb,var(--tertiary,#2563eb) 40%,transparent);}
+    .ldp-b-avatar-link:focus-visible{outline:2px solid var(--tertiary,#2563eb);outline-offset:1px;}
     .ldp-b-avatar{width:16px;height:16px;border-radius:50%;flex:none;display:block;}
     .ldp-boost-bubble p{margin:0;display:inline-flex;gap:2px;align-items:center;flex-wrap:wrap;}
     .ldp-boost-bubble p img.emoji{width:14px;height:14px;margin:0;vertical-align:middle;}
@@ -475,6 +487,24 @@
   /* ============ 2. 工具函数 ============ */
   const esc = (s) => (s || '').replace(/[<>&]/g, (c) =>
       ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+  const escAttr = (s) => esc(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  function getUserProfileUrl(username) {
+    if (!username || username === '未知') return '';
+    return `${BASE}/u/${encodeURIComponent(username)}`;
+  }
+
+  function renderAvatarHtml(avatarSrc, username, imgClass, linkClass, extraImgAttrs = '') {
+    if (!avatarSrc) return '';
+    const altText = username ? escAttr(username) : '';
+    const imgTag = `<img class="${imgClass}" src="${escAttr(avatarSrc)}" alt="${altText}"${extraImgAttrs}>`;
+    const profileUrl = getUserProfileUrl(username);
+    if (!profileUrl) return imgTag;
+    const title = `查看 @${username} 的主页`;
+    return `<a class="${linkClass}" href="${escAttr(profileUrl)}" target="_blank" ` +
+        `rel="noopener noreferrer" title="${escAttr(title)}" ` +
+        `aria-label="${escAttr(title)}">${imgTag}</a>`;
+  }
 
   function fmtTime(iso) {
     if (!iso) return '';
@@ -670,9 +700,10 @@
     return boosts.map((b) => {
       const bAvatar = b.user && b.user.avatar_template
           ? BASE + b.user.avatar_template.replace('{size}', '36') : '';
+      const bUsername = (b.user && b.user.username) || '';
       const canDel = !!b.can_delete;
       return `<div class="ldp-boost-bubble" data-boost-id="${b.id}">` +
-          (bAvatar ? `<img class="ldp-b-avatar" src="${bAvatar}" alt="">` : '') +
+          renderAvatarHtml(bAvatar, bUsername, 'ldp-b-avatar', 'ldp-b-avatar-link') +
           `<p>${b.cooked || ''}</p>` +
           (canDel ? `<button class="ldp-boost-del" title="删除此Boost">×</button>` : '') +
           `</div>`;
@@ -955,7 +986,7 @@
     node.dataset.postNumber = p.post_number;
     node.innerHTML = `
       <div class="ldp-post-head">
-        ${avatar ? `<img class="ldp-avatar" src="${avatar}" alt="" loading="lazy" decoding="async">` : ''}
+        ${renderAvatarHtml(avatar, p.username, 'ldp-avatar', 'ldp-avatar-link', ' loading="lazy" decoding="async"')}
         <span class="ldp-author">${esc(p.name || p.username)}</span>
         <span class="ldp-user">@${esc(p.username)}</span>
         ${isOP ? '<span class="ldp-op">OP</span>' : ''}
@@ -1325,11 +1356,12 @@
             if (listEl) {
               const bAvatar = res.user && res.user.avatar_template
                   ? BASE + res.user.avatar_template.replace('{size}', '36') : '';
+              const bUsername = (res.user && res.user.username) || ME_USERNAME || '';
               const newBubble = document.createElement('div');
               newBubble.className = 'ldp-boost-bubble ldp-flash';
               newBubble.dataset.boostId = res.id;
               newBubble.innerHTML =
-                  (bAvatar ? `<img class="ldp-b-avatar" src="${bAvatar}" alt="">` : '') +
+                  renderAvatarHtml(bAvatar, bUsername, 'ldp-b-avatar', 'ldp-b-avatar-link') +
                   `<p>${res.cooked || ''}</p>` +
                   `<button class="ldp-boost-del" title="删除此Boost">×</button>`;
               listEl.appendChild(newBubble);
