@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LinuxDo 增强阅读 + AI总结
 // @namespace    https://linux.do/
-// @version      1.6.8
+// @version      1.6.9
 // @license      MIT
 // @description  在 LINUX DO 列表页点击标题即可弹窗预览整帖，楼中楼展示、点赞、回复、收藏、原图灯箱一应俱全，并按真实阅读节奏上报已读进度——无需离开列表页，也无需反复返回。集成 AI 网页内容总结，一键总结主贴及评论区讨论。
 // @author       Fashion
@@ -467,9 +467,9 @@
     /* 弹窗打开期间，将 Discourse 原生用户名片提升到 .ldp-overlay 之上、.ldp-lightbox 之下 */
     body.ldp-open #d-menu-portals:has([data-identifier="usercard"]),
     body.ldp-open .fk-d-menu[data-identifier="usercard"],
-    body.ldp-open .fk-d-menu-modal[data-identifier="usercard"],
-    body.ldp-open #user-card,
-    body.ldp-open .user-card{z-index:2147483520 !important;}
+    body.ldp-open .fk-d-menu-modal[data-identifier="usercard"]{
+      z-index:2147483520 !important;
+    }
     body.ldp-open .card-cloak.--visible{z-index:2147483510 !important;}
   `;
   document.head.appendChild(style);
@@ -613,8 +613,6 @@
     host.appendChild(proxy);
     ucProxyAnchor = proxy;
     ucLastTriggerEl = triggerEl;
-    proxy.addEventListener('click', (evt) => evt.preventDefault());
-
     // 若宿主存在 transform，fixed 坐标会偏移，按实际 rect 校正一次
     const placed = proxy.getBoundingClientRect();
     const dx = placed.left - rect.left;
@@ -624,9 +622,16 @@
       proxy.style.top = `${rect.top - dy}px`;
     }
 
+    // Discourse 原生名片处理器会检查 defaultPrevented；不能提前阻止默认行为。
+    // 在 window 冒泡末端兜底：若原生处理器未接管，才阻止页面跳转到用户主页。
+    const preventFallbackNav = (evt) => {
+      if (evt.target === proxy && !evt.defaultPrevented) evt.preventDefault();
+    };
+    window.addEventListener('click', preventFallbackNav);
     proxy.dispatchEvent(new MouseEvent('click', {
       bubbles: true, cancelable: true, view: window, button: 0,
     }));
+    window.removeEventListener('click', preventFallbackNav);
 
     clearTimeout(ucOpenCheckTimer);
     ucOpenCheckTimer = setTimeout(() => {
