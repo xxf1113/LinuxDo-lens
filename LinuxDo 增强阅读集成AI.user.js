@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LinuxDo 增强阅读 + AI总结
 // @namespace    https://linux.do/
-// @version      1.6.7
+// @version      1.6.8
 // @license      MIT
 // @description  在 LINUX DO 列表页点击标题即可弹窗预览整帖，楼中楼展示、点赞、回复、收藏、原图灯箱一应俱全，并按真实阅读节奏上报已读进度——无需离开列表页，也无需反复返回。集成 AI 网页内容总结，一键总结主贴及评论区讨论。
 // @author       Fashion
@@ -463,6 +463,14 @@
     .ldp-ai-set-group input[type=range]:focus{border:none;box-shadow:none;}
     .ldp-ai-font-value{min-width:44px;text-align:right;font-size:13px;font-weight:600;
       color:var(--primary,#434343);font-variant-numeric:tabular-nums;flex:none;}
+
+    /* 弹窗打开期间，将 Discourse 原生用户名片提升到 .ldp-overlay 之上、.ldp-lightbox 之下 */
+    body.ldp-open #d-menu-portals:has([data-identifier="usercard"]),
+    body.ldp-open .fk-d-menu[data-identifier="usercard"],
+    body.ldp-open .fk-d-menu-modal[data-identifier="usercard"],
+    body.ldp-open #user-card,
+    body.ldp-open .user-card{z-index:2147483520 !important;}
+    body.ldp-open .card-cloak.--visible{z-index:2147483510 !important;}
   `;
   document.head.appendChild(style);
 
@@ -500,11 +508,143 @@
     const imgTag = `<img class="${imgClass}" src="${escAttr(avatarSrc)}" alt="${altText}"${extraImgAttrs}>`;
     const profileUrl = getUserProfileUrl(username);
     if (!profileUrl) return imgTag;
-    const title = `查看 @${username} 的主页`;
-    return `<a class="${linkClass}" href="${escAttr(profileUrl)}" target="_blank" ` +
-        `rel="noopener noreferrer" title="${escAttr(title)}" ` +
+    const title = `查看 @${username} 的名片`;
+    return `<a class="${linkClass}" href="${escAttr(profileUrl)}" ` +
+        `data-user-card="${escAttr(username)}" title="${escAttr(title)}" ` +
         `aria-label="${escAttr(title)}">${imgTag}</a>`;
   }
+
+  /* ============ 2.7 原生用户名片桥接 ============ */
+  const UC_CARD_SEL = '.fk-d-menu[data-identifier="usercard"], ' +
+      '.fk-d-menu-modal[data-identifier="usercard"], #user-card.show';
+  let ucProxyAnchor = null;
+  let ucLastTriggerEl = null;
+  let ucOpenCheckTimer = 0;
+  let ucCardOpenAtPointerDown = false;
+
+  function getUserCardEl() {
+    const cards = document.querySelectorAll(UC_CARD_SEL);
+    for (const el of cards) {
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' ||
+          style.opacity === '0') continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) return el;
+    }
+    return null;
+  }
+
+  function isUserCardOpen() {
+    return !!getUserCardEl();
+  }
+
+  function cleanupUserCardProxy() {
+    clearTimeout(ucOpenCheckTimer);
+    ucOpenCheckTimer = 0;
+    if (ucProxyAnchor) {
+      ucProxyAnchor.remove();
+      ucProxyAnchor = null;
+    }
+    ucLastTriggerEl = null;
+  }
+
+  function closeUserCard() {
+    const cardEl = getUserCardEl();
+    if (cardEl) {
+      const cloak = document.querySelector('.card-cloak.--visible') ||
+          cardEl.querySelector('.card-cloak');
+      if (cloak) cloak.click();
+      if (isUserCardOpen()) {
+        document.dispatchEvent(new KeyboardEvent('keyup', {
+          key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true,
+        }));
+      }
+      if (isUserCardOpen()) {
+        const evt = typeof PointerEvent === 'function'
+            ? new PointerEvent('pointerdown', { bubbles: true, cancelable: true })
+            : new MouseEvent('pointerdown', { bubbles: true, cancelable: true });
+        document.body.dispatchEvent(evt);
+      }
+    }
+    cleanupUserCardProxy();
+  }
+
+  function openNativeUserCard(username, triggerEl) {
+    const profileUrl = getUserProfileUrl(username);
+    if (!profileUrl) return;
+
+    if (ucLastTriggerEl === triggerEl && isUserCardOpen()) {
+      closeUserCard();
+      return;
+    }
+
+    const host = document.querySelector('#main-outlet') ||
+        document.querySelector('.modal-container') ||
+        document.querySelector('#d-menu-portals');
+    if (!host) {
+      window.open(profileUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    closeUserCard();
+
+    const rect = triggerEl.getBoundingClientRect();
+    const proxy = document.createElement('a');
+    proxy.className = 'ldp-uc-proxy';
+    proxy.setAttribute('data-user-card', username);
+    proxy.setAttribute('href', profileUrl);
+    proxy.setAttribute('tabindex', '-1');
+    proxy.setAttribute('aria-hidden', 'true');
+    proxy.style.cssText = [
+      'position:fixed',
+      'display:block',
+      `left:${rect.left}px`,
+      `top:${rect.top}px`,
+      `width:${Math.max(rect.width, 1)}px`,
+      `height:${Math.max(rect.height, 1)}px`,
+      'opacity:0',
+      'pointer-events:none',
+      'margin:0',
+      'padding:0',
+      'border:0',
+      'z-index:-1',
+    ].join(';');
+
+    host.appendChild(proxy);
+    ucProxyAnchor = proxy;
+    ucLastTriggerEl = triggerEl;
+    proxy.addEventListener('click', (evt) => evt.preventDefault());
+
+    // 若宿主存在 transform，fixed 坐标会偏移，按实际 rect 校正一次
+    const placed = proxy.getBoundingClientRect();
+    const dx = placed.left - rect.left;
+    const dy = placed.top - rect.top;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+      proxy.style.left = `${rect.left - dx}px`;
+      proxy.style.top = `${rect.top - dy}px`;
+    }
+
+    proxy.dispatchEvent(new MouseEvent('click', {
+      bubbles: true, cancelable: true, view: window, button: 0,
+    }));
+
+    clearTimeout(ucOpenCheckTimer);
+    ucOpenCheckTimer = setTimeout(() => {
+      ucOpenCheckTimer = 0;
+      if (!isUserCardOpen() && ucProxyAnchor === proxy) {
+        console.warn('[LinuxDo 增强阅读] 未能唤起 Discourse 原生用户名片');
+        cleanupUserCardProxy();
+      }
+    }, 3000);
+  }
+
+  window.addEventListener('pointerdown', () => {
+    ucCardOpenAtPointerDown = isUserCardOpen();
+    if (!ucProxyAnchor) return;
+    setTimeout(() => {
+      if (!isUserCardOpen()) cleanupUserCardProxy();
+    }, 450);
+  }, true);
 
   function fmtTime(iso) {
     if (!iso) return '';
@@ -1279,6 +1419,17 @@
         return;
       }
 
+      const avatarLink = e.target.closest(
+          'a.ldp-avatar-link[data-user-card], a.ldp-b-avatar-link[data-user-card]');
+      if (avatarLink) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const username = avatarLink.dataset.userCard;
+        if (username) openNativeUserCard(username, avatarLink);
+        return;
+      }
+
       const anchor = e.target.closest('a');
       if (anchor && anchor.target === '_blank') return;
 
@@ -1975,6 +2126,7 @@
       </div>`;
     document.body.appendChild(overlay);
     CURRENT_OVERLAY = overlay;
+    document.body.classList.add('ldp-open');
 
     const modal = overlay.querySelector('.ldp-modal');
     const body = overlay.querySelector('.ldp-body');
@@ -2012,17 +2164,43 @@
     };
 
     const close = () => {
+      closeUserCard();
       abortController.abort(); // 取消所有进行中的请求
       tracker.stop();
       floorNavigator.destroy();
       overlay.remove();
       if (CURRENT_OVERLAY === overlay) CURRENT_OVERLAY = null;
-      document.removeEventListener('keydown', onEsc);
+      document.removeEventListener('keydown', onEsc, true);
+      if (!document.querySelector('.ldp-overlay')) {
+        document.body.classList.remove('ldp-open');
+      }
     };
-    function onEsc(e) { if (e.key === 'Escape') close(); }
+    function onEsc(e) {
+      if (e.key !== 'Escape') return;
+      if (document.querySelector('.ldp-lightbox, .ldp-ai-set-overlay')) return;
+      if (isUserCardOpen() || ucLastTriggerEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeUserCard();
+        return;
+      }
+      close();
+    }
     overlay.querySelector('.ldp-close').addEventListener('click', close);
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-    document.addEventListener('keydown', onEsc);
+    overlay.addEventListener('click', (e) => {
+      if (e.target !== overlay) return;
+      const wasOpen = ucCardOpenAtPointerDown;
+      ucCardOpenAtPointerDown = false;
+      if (wasOpen) {
+        closeUserCard();
+        return;
+      }
+      close();
+    });
+    body.addEventListener('scroll', () => {
+      if (isUserCardOpen() || ucLastTriggerEl) closeUserCard();
+    }, { passive: true });
+    document.addEventListener('keydown', onEsc, true);
     overlay.ldpClose = close;
 
     // 初始化 AI 总结功能
@@ -2611,6 +2789,41 @@
       body.innerHTML = `<div class="ldp-error">加载失败：${esc(err.message)}</div>`;
     }
   }
+
+  /* 原生用户名片内交互：链接新标签页打开，私信/聊天按钮关闭阅读弹窗 */
+  document.addEventListener('click', function (e) {
+    if (!CURRENT_OVERLAY) return;
+    const cardEl = getUserCardEl();
+    if (!cardEl || !cardEl.contains(e.target)) return;
+
+    const composeBtn = e.target.closest('.compose-pm, .chat-direct-message-btn');
+    if (composeBtn) {
+      const overlayToClose = CURRENT_OVERLAY;
+      setTimeout(() => {
+        if (overlayToClose && typeof overlayToClose.ldpClose === 'function') {
+          overlayToClose.ldpClose();
+        }
+      }, 0);
+      return;
+    }
+
+    const a = e.target.closest('a[href]');
+    if (!a || !cardEl.contains(a)) return;
+    const href = a.getAttribute('href') || '';
+    if (!href || href === '#' || /^javascript:/i.test(href)) return;
+    let url;
+    try {
+      url = new URL(a.href, location.href);
+    } catch (err) {
+      return;
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    window.open(url.href, '_blank', 'noopener,noreferrer');
+    closeUserCard();
+  }, true);
 
   /* ============ 15. 拦截标题/通知点击 ============ */
   document.addEventListener('click', function (e) {
