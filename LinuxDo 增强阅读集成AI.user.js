@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LinuxDo 增强阅读 + AI总结
 // @namespace    https://linux.do/
-// @version      1.6.9
+// @version      1.6.10
 // @license      MIT
 // @description  在 LINUX DO 列表页点击标题即可弹窗预览整帖，楼中楼展示、点赞、回复、收藏、原图灯箱一应俱全，并按真实阅读节奏上报已读进度——无需离开列表页，也无需反复返回。集成 AI 网页内容总结，一键总结主贴及评论区讨论。
 // @author       Fashion
@@ -467,7 +467,9 @@
     /* 弹窗打开期间，将 Discourse 原生用户名片提升到 .ldp-overlay 之上、.ldp-lightbox 之下 */
     body.ldp-open #d-menu-portals:has([data-identifier="usercard"]),
     body.ldp-open .fk-d-menu[data-identifier="usercard"],
-    body.ldp-open .fk-d-menu-modal[data-identifier="usercard"]{
+    body.ldp-open .fk-d-menu-modal[data-identifier="usercard"],
+    body.ldp-open #user-card,
+    body.ldp-open .user-card{
       z-index:2147483520 !important;
     }
     body.ldp-open .card-cloak.--visible{z-index:2147483510 !important;}
@@ -569,26 +571,7 @@
     cleanupUserCardProxy();
   }
 
-  function openNativeUserCard(username, triggerEl) {
-    const profileUrl = getUserProfileUrl(username);
-    if (!profileUrl) return;
-
-    if (ucLastTriggerEl === triggerEl && isUserCardOpen()) {
-      closeUserCard();
-      return;
-    }
-
-    const host = document.querySelector('#main-outlet') ||
-        document.querySelector('.modal-container') ||
-        document.querySelector('#d-menu-portals');
-    if (!host) {
-      window.open(profileUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-
-    closeUserCard();
-
-    const rect = triggerEl.getBoundingClientRect();
+  function tryTriggerUserCardOnHost(host, username, profileUrl, rect) {
     const proxy = document.createElement('a');
     proxy.className = 'ldp-uc-proxy';
     proxy.setAttribute('data-user-card', username);
@@ -611,8 +594,6 @@
     ].join(';');
 
     host.appendChild(proxy);
-    ucProxyAnchor = proxy;
-    ucLastTriggerEl = triggerEl;
     // 若宿主存在 transform，fixed 坐标会偏移，按实际 rect 校正一次
     const placed = proxy.getBoundingClientRect();
     const dx = placed.left - rect.left;
@@ -622,21 +603,66 @@
       proxy.style.top = `${rect.top - dy}px`;
     }
 
-    // Discourse 原生名片处理器会检查 defaultPrevented；不能提前阻止默认行为。
-    // 在 window 冒泡末端兜底：若原生处理器未接管，才阻止页面跳转到用户主页。
+    // 不能把 view 设为沙箱里的 window：油猴下它可能是 Proxy，MouseEvent 构造会抛异常。
+    // 原生处理器接管后会阻止冒泡；若事件到达 window，则用 defaultPrevented 判断是否已接管。
+    let reachedWindow = false;
+    let preventedAtWindow = false;
     const preventFallbackNav = (evt) => {
-      if (evt.target === proxy && !evt.defaultPrevented) evt.preventDefault();
+      if (evt.target !== proxy) return;
+      reachedWindow = true;
+      preventedAtWindow = evt.defaultPrevented;
+      if (!evt.defaultPrevented) evt.preventDefault();
     };
     window.addEventListener('click', preventFallbackNav);
-    proxy.dispatchEvent(new MouseEvent('click', {
-      bubbles: true, cancelable: true, view: window, button: 0,
-    }));
-    window.removeEventListener('click', preventFallbackNav);
+    try {
+      proxy.dispatchEvent(new MouseEvent('click', {
+        bubbles: true, cancelable: true, button: 0,
+      }));
+    } finally {
+      window.removeEventListener('click', preventFallbackNav);
+    }
+
+    if (!reachedWindow || preventedAtWindow) return proxy;
+    proxy.remove();
+    return null;
+  }
+
+  function openNativeUserCard(username, triggerEl) {
+    const profileUrl = getUserProfileUrl(username);
+    if (!profileUrl) return;
+
+    if (ucLastTriggerEl === triggerEl && isUserCardOpen()) {
+      closeUserCard();
+      return;
+    }
+
+    cleanupUserCardProxy();
+
+    const rect = triggerEl.getBoundingClientRect();
+    const hosts = [
+      document.querySelector('#main-outlet'),
+      document.querySelector('.modal-container'),
+      document.querySelector('#d-menu-portals'),
+    ].filter((host, i, list) => host && list.indexOf(host) === i);
+
+    let activeProxy = null;
+    for (const host of hosts) {
+      activeProxy = tryTriggerUserCardOnHost(host, username, profileUrl, rect);
+      if (activeProxy) break;
+    }
+
+    if (!activeProxy) {
+      window.open(profileUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    ucProxyAnchor = activeProxy;
+    ucLastTriggerEl = triggerEl;
 
     clearTimeout(ucOpenCheckTimer);
     ucOpenCheckTimer = setTimeout(() => {
       ucOpenCheckTimer = 0;
-      if (!isUserCardOpen() && ucProxyAnchor === proxy) {
+      if (!isUserCardOpen() && ucProxyAnchor === activeProxy) {
         console.warn('[LinuxDo 增强阅读] 未能唤起 Discourse 原生用户名片');
         cleanupUserCardProxy();
       }
@@ -645,9 +671,10 @@
 
   window.addEventListener('pointerdown', () => {
     ucCardOpenAtPointerDown = isUserCardOpen();
-    if (!ucProxyAnchor) return;
+    const anchorAtDown = ucProxyAnchor;
+    if (!anchorAtDown) return;
     setTimeout(() => {
-      if (!isUserCardOpen()) cleanupUserCardProxy();
+      if (ucProxyAnchor === anchorAtDown && !isUserCardOpen()) cleanupUserCardProxy();
     }, 450);
   }, true);
 
