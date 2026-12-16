@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LinuxDo 增强阅读 + AI总结
 // @namespace    https://linux.do/
-// @version      1.6.10
+// @version      1.6.11
 // @license      MIT
 // @description  在 LINUX DO 列表页点击标题即可弹窗预览整帖，楼中楼展示、点赞、回复、收藏、原图灯箱一应俱全，并按真实阅读节奏上报已读进度——无需离开列表页，也无需反复返回。集成 AI 网页内容总结，一键总结主贴及评论区讨论。
 // @author       Fashion
@@ -125,6 +125,20 @@
     .ldp-fbtn.liked svg{fill:#ef4444;stroke:#ef4444;}
     .ldp-fbtn.bookmarked{color:var(--tertiary,#2563eb);}
     .ldp-fbtn.bookmarked svg{fill:var(--tertiary,#2563eb);stroke:var(--tertiary,#2563eb);}
+
+    /* AI 总结底栏按钮多状态（后台静默生成） */
+    .ldp-f-aisummary{position:relative;}
+    .ldp-f-aisummary.is-loading{color:var(--primary,#111827);
+      background:color-mix(in srgb,var(--primary) 5%,transparent);}
+    .ldp-f-aisummary.is-done{color:var(--primary,#111827);}
+    .ldp-f-aisummary.is-error{color:var(--danger,#ef4444);}
+    .ldp-ai-btn-spinner{width:14px;height:14px;flex:none;border-radius:50%;box-sizing:border-box;
+      border:1.5px solid color-mix(in srgb,var(--primary) 24%,transparent);
+      border-top-color:var(--primary,#111827);
+      animation:ldp-ai-spin .75s linear infinite;}
+    .ldp-ai-dot{width:6px;height:6px;border-radius:50%;flex:none;
+      background:var(--success,#16a34a);}
+    .ldp-f-aisummary.is-error .ldp-ai-dot{background:var(--danger,#ef4444);}
 
     /* 楼主帖自身的点赞/回复按钮已挪到底部操作栏，这里隐藏原位置 */
     .ldp-topic > .ldp-post > .ldp-actions{display:none;}
@@ -420,6 +434,29 @@
       border-radius:8px;font-size:13px;}
     .ldp-ai-prompt-label{font-size:12px;color:var(--primary-medium,#8c8c8c);
       white-space:nowrap;}
+
+    /* 后台总结完成/失败的轻提示胶囊（底栏右上方） */
+    .ldp-ai-toast{position:absolute;right:24px;bottom:64px;z-index:15;
+      display:inline-flex;align-items:center;gap:8px;
+      padding:7px 14px;border-radius:999px;cursor:pointer;font-family:inherit;
+      background:var(--secondary,#fff);color:var(--primary,#111827);
+      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
+      box-shadow:0 6px 20px rgba(15,23,42,.10),0 1px 3px rgba(15,23,42,.05);
+      font-size:12.5px;font-weight:500;line-height:1.2;
+      opacity:0;transform:translateY(8px);pointer-events:none;
+      transition:opacity .2s ease,transform .2s ease,background .15s ease,border-color .15s ease;}
+    .ldp-ai-toast[hidden]{display:none;}
+    .ldp-ai-toast.show{opacity:1;transform:translateY(0);pointer-events:auto;}
+    .ldp-ai-toast:hover{background:var(--primary-very-low,#f8fafc);
+      border-color:color-mix(in srgb,var(--primary) 22%,transparent);}
+    .ldp-ai-toast-dot{width:6px;height:6px;border-radius:50%;flex:none;
+      background:var(--success,#16a34a);}
+    .ldp-ai-toast.is-error .ldp-ai-toast-dot{background:var(--danger,#ef4444);}
+    .ldp-ai-toast-arrow{opacity:.5;font-size:12px;}
+    @media (max-width:720px){
+      .ldp-ai-toast{right:14px;bottom:62px;font-size:12px;padding:6px 12px;}
+    }
+    .ldp-ai-loading-sub{font-size:12px;opacity:.6;margin-top:2px;text-align:center;}
 
     /* AI 设置弹窗 */
     .ldp-ai-set-overlay{position:fixed;inset:0;z-index:2147483500;
@@ -2131,6 +2168,11 @@
           <div class="ldp-slider-thumb" title="拖动跳转楼层">1</div>
           <div class="ldp-slider-tip">#1</div>
         </div>
+        <button type="button" class="ldp-ai-toast" hidden>
+          <span class="ldp-ai-toast-dot"></span>
+          <span class="ldp-ai-toast-text">AI 总结已完成 · 点击查看</span>
+          <span class="ldp-ai-toast-arrow">→</span>
+        </button>
         <div class="ldp-ai-overlay" hidden>
           <div class="ldp-ai-header">
             <span class="ldp-ai-title">AI 总结</span>
@@ -2200,6 +2242,7 @@
       abortController.abort(); // 取消所有进行中的请求
       tracker.stop();
       floorNavigator.destroy();
+      if (overlay.ldpAiCleanup) overlay.ldpAiCleanup();
       overlay.remove();
       if (CURRENT_OVERLAY === overlay) CURRENT_OVERLAY = null;
       document.removeEventListener('keydown', onEsc, true);
@@ -2214,6 +2257,13 @@
         e.preventDefault();
         e.stopPropagation();
         closeUserCard();
+        return;
+      }
+      const aiPanel = overlay.querySelector('.ldp-ai-overlay');
+      if (aiPanel && !aiPanel.hidden) {
+        e.preventDefault();
+        e.stopPropagation();
+        aiPanel.hidden = true;
         return;
       }
       close();
@@ -3017,23 +3067,28 @@
     html: true, linkify: true, typographer: true, breaks: true
   }) : { render: (t) => t };
 
-  let aiOriginalText = '';
-
   function aiTypeWriter(element, text, speed, step) {
     if (speed === undefined) speed = 30;
     if (step === undefined) step = 5;
     let index = 0;
+    let rafId = 0;
+    let cancelled = false;
     element.innerHTML = '';
     function type() {
+      if (cancelled) return;
       if (index < text.length) {
         index = Math.min(index + step, text.length);
         element.innerHTML = aiMarkdown.render(text.substring(0, index));
-        requestAnimationFrame(type);
+        rafId = requestAnimationFrame(type);
       } else {
         element.innerHTML = aiMarkdown.render(text);
       }
     }
     type();
+    return function cancel() {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
   }
 
   function aiShowError(container, error) {
@@ -3131,102 +3186,82 @@
     return content.trim();
   }
 
-  // --- 核心：调用 AI 总结 ---
-  async function summarizeTopic(content, config, container) {
+  // --- 统一 AI 请求：30 秒超时，Promise 必然 settle ---
+  function aiRequestJSON(url, headers, payload) {
+    return new Promise(function (resolve, reject) {
+      let settled = false;
+      const timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject(new Error('请求超时，请检查API URL、API Key和网络连接'));
+      }, 30000);
+      const finish = function (fn, value) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(value);
+      };
+      GM.xmlHttpRequest({
+        method: 'POST',
+        url: url,
+        headers: headers,
+        data: JSON.stringify(payload),
+        onload: function (r) {
+          if (r.status < 200 || r.status >= 300) {
+            let msg = 'API请求失败 (' + r.status + ')';
+            try {
+              const err = JSON.parse(r.responseText);
+              if (err && err.error && err.error.message) msg += ': ' + err.error.message;
+            } catch (e) { }
+            finish(reject, new Error(msg));
+            return;
+          }
+          try { finish(resolve, JSON.parse(r.responseText)); }
+          catch (e) { finish(reject, new Error(r.responseText)); }
+        },
+        onerror: function () { finish(reject, new Error('网络请求错误，请检查API URL和网络连接')); },
+        ontimeout: function () { finish(reject, new Error('请求超时')); }
+      });
+    });
+  }
+
+  // --- 核心：调用 AI 总结（纯异步，只返回总结文本，不写 DOM） ---
+  async function summarizeTopic(content, config) {
     if (shouldUseBuiltinAI(config)) {
-      // ===== 内置 AI =====
-      container.innerHTML = '<div class="ldp-ai-loading"><div class="ldp-ai-spinner"></div><span>正在生成总结...</span></div>';
-      var timeoutId = setTimeout(function () {
-        container.innerHTML = '<div class="ldp-ai-error"><strong>错误：</strong>请求超时</div>';
-      }, 30000);
-      try {
-        var systemPrompt = await decodeAIPrompt();
-        var message = '<final_system_prompt>' + config.PROMPT + '</final_system_prompt><target_content>' + content + '</target_content>';
-        var response = await new Promise(function (resolve, reject) {
-          GM.xmlHttpRequest({
-            method: 'POST',
-            url: AI_BASE_URL + '/v1/chat/completions',
-            headers: { 'Content-Type': 'application/json', 'Origin': location.origin },
-            data: JSON.stringify({
-              model: 'qwen3.5-flash',
-              messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: message }
-              ],
-              temperature: 0.7
-            }),
-            onload: function (r) { resolve(r); },
-            onerror: function () { reject(new Error('网络请求错误')); },
-            ontimeout: function () { reject(new Error('请求超时')); }
-          });
-        });
-        clearTimeout(timeoutId);
-        var data;
-        try { data = JSON.parse(response.responseText); } catch (e) { throw new Error(response.responseText); }
-        if (response.status < 200 || response.status >= 300) throw new Error(JSON.stringify(data, null, 2));
-        var summary = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || JSON.stringify(data, null, 2);
-        aiOriginalText = summary;
-        aiTypeWriter(container, summary, 30, 5);
-        return summary;
-      } catch (error) {
-        clearTimeout(timeoutId);
-        aiShowError(container, error.message);
-        throw error;
-      }
-    } else {
-      // ===== 自定义 AI =====
-      container.innerHTML = '<div class="ldp-ai-loading"><div class="ldp-ai-spinner"></div><span>正在生成总结...</span></div>';
-      var timeoutId2 = setTimeout(function () {
-        container.innerHTML = '<div class="ldp-ai-error"><strong>错误：</strong>请求超时，请检查API URL、API Key和网络连接</div>';
-      }, 30000);
-      try {
-        var apiUrl = config.API_URL;
-        if (apiUrl && !apiUrl.endsWith('/chat/completions')) {
-          apiUrl = apiUrl.replace(/\/+$/, '') + '/chat/completions';
-        }
-        var response2 = await new Promise(function (resolve, reject) {
-          GM.xmlHttpRequest({
-            method: 'POST',
-            url: apiUrl,
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer ' + config.API_KEY
-            },
-            data: JSON.stringify({
-              model: config.MODEL,
-              messages: [
-                { role: 'system', content: config.PROMPT },
-                { role: 'user', content: content }
-              ],
-              max_tokens: config.MAX_TOKENS,
-              temperature: 0.7,
-              stream: false
-            }),
-            onload: function (r) { resolve(r); },
-            onerror: function () { reject(new Error('网络请求错误，请检查API URL和网络连接')); },
-            ontimeout: function () { reject(new Error('请求超时')); }
-          });
-        });
-        clearTimeout(timeoutId2);
-        if (response2.status < 200 || response2.status >= 300) {
-          var errMsg = 'API请求失败 (' + response2.status + ')';
-          try {
-            var errResult = JSON.parse(response2.responseText);
-            if (errResult && errResult.error && errResult.error.message) errMsg += ': ' + errResult.error.message;
-          } catch (e) { }
-          throw new Error(errMsg);
-        }
-        var data2 = JSON.parse(response2.responseText);
-        var summary2 = data2.choices[0].message.content;
-        aiOriginalText = summary2;
-        aiTypeWriter(container, summary2, 30, 5);
-        return summary2;
-      } catch (error) {
-        clearTimeout(timeoutId2);
-        aiShowError(container, error.message);
-        throw error;
-      }
+      const systemPrompt = await decodeAIPrompt();
+      const message = '<final_system_prompt>' + config.PROMPT + '</final_system_prompt><target_content>' + content + '</target_content>';
+      const data = await aiRequestJSON(AI_BASE_URL + '/v1/chat/completions',
+          { 'Content-Type': 'application/json', 'Origin': location.origin }, {
+        model: 'qwen3.5-flash',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: message }
+        ],
+        temperature: 0.7
+      });
+      return (data && data.choices && data.choices[0] && data.choices[0].message &&
+          data.choices[0].message.content) || JSON.stringify(data, null, 2);
     }
+
+    let apiUrl = config.API_URL;
+    if (apiUrl && !apiUrl.endsWith('/chat/completions')) {
+      apiUrl = apiUrl.replace(/\/+$/, '') + '/chat/completions';
+    }
+    const data2 = await aiRequestJSON(apiUrl,
+        { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + config.API_KEY }, {
+      model: config.MODEL,
+      messages: [
+        { role: 'system', content: config.PROMPT },
+        { role: 'user', content: content }
+      ],
+      max_tokens: config.MAX_TOKENS,
+      temperature: 0.7,
+      stream: false
+    });
+    if (!data2 || !data2.choices || !data2.choices[0] || !data2.choices[0].message) {
+      throw new Error('API 返回格式异常：' + JSON.stringify(data2, null, 2));
+    }
+    return data2.choices[0].message.content;
   }
 
   // --- Token 估算 ---
@@ -3262,6 +3297,8 @@
     var aiSettingsBtn = aiOverlay.querySelector('.ldp-ai-settings-btn');
     var aiPromptSelect = aiOverlay.querySelector('.ldp-ai-prompt-select');
     var aiTitleEl = aiOverlay.querySelector('.ldp-ai-title');
+    var aiToast = overlay.querySelector('.ldp-ai-toast');
+    var aiToastText = aiToast.querySelector('.ldp-ai-toast-text');
 
     // 填充提示词模板下拉框
     aiPromptSelect.innerHTML = '<option value="">--当前提示词--</option>' +
@@ -3269,22 +3306,103 @@
         return '<option value="' + t.title + '">' + t.title + '</option>';
       }).join('');
 
-    var isSummarizing = false;
+    // --- 每个弹窗独立的总结状态机 ---
+    var defaultBtnHtml = btn.innerHTML;
+    var sparkleSvg = (defaultBtnHtml.match(/<svg[\s\S]*?<\/svg>/) || [''])[0];
+    var state = 'idle';          // 'idle' | 'loading' | 'done' | 'error'
+    var summaryText = '';        // 当前弹窗缓存的总结原文
+    var hasUnread = false;       // 后台完成/失败后尚未被用户查看
+    var stageText = '总结中…';    // loading 时底栏按钮的精简进度
+    var runToken = 0;            // 请求序号，用于忽略过期回调
+    var cancelTypeWriter = null; // 取消进行中的打字机动画
+    var toastTimer = 0;          // 轻提示自动淡出定时器
+    var toastHideTimer = 0;      // 淡出后再置 hidden
 
-    function showPanel() { aiOverlay.hidden = false; }
+    function updateButtonUI() {
+      btn.classList.remove('is-loading', 'is-done', 'is-error');
+      aiClose.title = state === 'loading' ? '收起到后台（继续生成）' : '关闭';
+      if (state === 'loading') {
+        btn.classList.add('is-loading');
+        btn.innerHTML = '<span class="ldp-ai-btn-spinner"></span><span>' + stageText + '</span>';
+        btn.title = 'AI 正在后台总结，点击可查看进度';
+      } else if (state === 'done') {
+        btn.classList.add('is-done');
+        btn.innerHTML = sparkleSvg + '<span>查看总结</span>' +
+          (hasUnread ? '<span class="ldp-ai-dot"></span>' : '');
+        btn.title = '查看已生成的 AI 总结';
+      } else if (state === 'error') {
+        btn.classList.add('is-error');
+        btn.innerHTML = sparkleSvg + '<span>总结失败</span>' +
+          (hasUnread ? '<span class="ldp-ai-dot"></span>' : '');
+        btn.title = '总结失败，点击查看详情或重试';
+      } else {
+        btn.innerHTML = defaultBtnHtml;
+        btn.title = '后台生成 AI 总结';
+      }
+    }
+
+    function hideToast() {
+      clearTimeout(toastTimer);
+      toastTimer = 0;
+      aiToast.classList.remove('show');
+      clearTimeout(toastHideTimer);
+      toastHideTimer = setTimeout(function () {
+        if (!aiToast.classList.contains('show')) aiToast.hidden = true;
+      }, 220);
+    }
+
+    function showToast(text, isError) {
+      if (!overlay.isConnected || !aiOverlay.hidden) return;
+      aiToastText.textContent = text;
+      aiToast.classList.toggle('is-error', !!isError);
+      clearTimeout(toastTimer);
+      if (aiToast.hidden) aiToast.hidden = false;
+      aiToast.classList.add('show');
+      toastTimer = setTimeout(hideToast, 4000);
+    }
+
+    aiToast.addEventListener('mouseenter', function () { clearTimeout(toastTimer); });
+    aiToast.addEventListener('mouseleave', function () {
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, 1800);
+    });
+    aiToast.addEventListener('click', function () { hideToast(); showPanel(); });
+
+    function showPanel() {
+      aiOverlay.hidden = false;
+      hasUnread = false;
+      hideToast();
+      updateButtonUI();
+    }
     function hidePanel() { aiOverlay.hidden = true; }
 
-    async function doSummarize() {
-      if (isSummarizing) return;
-      isSummarizing = true;
-      showPanel();
+    function renderLoadingInPanel(msg) {
+      aiContent.innerHTML = '<div class="ldp-ai-loading"><div class="ldp-ai-spinner"></div><span>' + msg +
+        '</span><span class="ldp-ai-loading-sub">可随时点击右上角 × 或按 Esc 返回阅读，生成完成后将在底部提醒</span></div>';
+    }
+
+    async function startSummarize(options) {
+      if (state === 'loading') return;
+      var myToken = ++runToken;
+      if (cancelTypeWriter) { cancelTypeWriter(); cancelTypeWriter = null; }
+      state = 'loading';
+      hasUnread = false;
+      summaryText = '';
+      stageText = '获取评论…';  // 首次点击在后台静默生成，不弹遮罩
+      hideToast();
       aiTitleEl.textContent = '正在总结...';
+      updateButtonUI();
+      renderLoadingInPanel('正在获取全部评论...');
+      if (options && options.openPanel) showPanel();
+
       var content = '';
       try {
         if (ctx && typeof ctx.fetchAllTopicPosts === 'function') {
-          aiContent.innerHTML = '<div class="ldp-ai-loading"><div class="ldp-ai-spinner"></div><span>正在获取全部评论...</span></div>';
           content = await buildTopicContent(ctx, function (done, total) {
-            aiContent.innerHTML = '<div class="ldp-ai-loading"><div class="ldp-ai-spinner"></div><span>正在获取全部评论（' + done + '/' + total + ' 批）...</span></div>';
+            if (myToken !== runToken || !overlay.isConnected) return;
+            stageText = total > 1 ? '抓取 ' + done + '/' + total + '…' : '获取评论…';
+            updateButtonUI();
+            renderLoadingInPanel('正在获取全部评论（' + done + '/' + total + ' 批）...');
           });
         } else {
           content = getModalContent(overlay);
@@ -3293,37 +3411,88 @@
         console.warn('[LDP AI] 全量抓取评论失败，回退为当前已加载内容：', e);
         content = getModalContent(overlay);
       }
+      if (myToken !== runToken || !overlay.isConnected) return;
+
       if (!content.trim()) {
-        aiShowError(aiContent, '未获取到帖子内容');
+        state = 'error';
+        stageText = '总结失败';
         aiTitleEl.textContent = 'AI 总结';
-        isSummarizing = false;
+        aiShowError(aiContent, '未获取到帖子内容');
+        hasUnread = aiOverlay.hidden;
+        updateButtonUI();
+        if (hasUnread) showToast('AI 总结失败 · 点击查看', true);
         return;
       }
+
       var config = aiLoadConfig();
-      summarizeTopic(content, config, aiContent).then(function (summary) {
+      stageText = '总结中…';
+      updateButtonUI();
+      renderLoadingInPanel('正在生成总结...');
+
+      try {
+        var summary = await summarizeTopic(content, config);
+        if (myToken !== runToken || !overlay.isConnected) return;
+        state = 'done';
+        summaryText = summary;
         var inputTokens = estimateTokens(content) + estimateTokens(config.PROMPT);
-        var outputTokens = estimateTokens(aiOriginalText);
-        aiTitleEl.innerHTML = 'AI 总结 <span class="ldp-ai-token">\u2191 ' + formatTokenCount(inputTokens) + ' tokens &nbsp; \u2193 ' + formatTokenCount(outputTokens) + ' tokens</span>';
-      }).catch(function (e) {
+        var outputTokens = estimateTokens(summary);
+        aiTitleEl.innerHTML = 'AI 总结 <span class="ldp-ai-token">\u2191 ' + formatTokenCount(inputTokens) +
+          ' tokens &nbsp; \u2193 ' + formatTokenCount(outputTokens) + ' tokens</span>';
+        if (aiOverlay.hidden) {
+          // 面板隐藏时直接出终稿，点开即为完整内容，不再播放冗余打字机
+          aiContent.innerHTML = aiMarkdown.render(summary);
+          hasUnread = true;
+          updateButtonUI();
+          showToast('AI 总结已完成 · 点击查看', false);
+        } else {
+          hasUnread = false;
+          updateButtonUI();
+          cancelTypeWriter = aiTypeWriter(aiContent, summary, 30, 5);
+        }
+      } catch (error) {
+        if (myToken !== runToken || !overlay.isConnected) return;
+        state = 'error';
+        stageText = '总结失败';
         aiTitleEl.textContent = 'AI 总结';
-      }).finally(function () {
-        isSummarizing = false;
-      });
+        aiShowError(aiContent, error.message || '生成失败');
+        hasUnread = aiOverlay.hidden;
+        updateButtonUI();
+        if (hasUnread) showToast('AI 总结失败 · 点击查看', true);
+      }
     }
 
-    // AI总结按钮
-    btn.addEventListener('click', doSummarize);
+    // 弹窗关闭时终止动画与定时器，避免过期回调污染新弹窗
+    function cleanup() {
+      runToken++;
+      clearTimeout(toastTimer);
+      clearTimeout(toastHideTimer);
+      toastTimer = 0;
+      if (cancelTypeWriter) { cancelTypeWriter(); cancelTypeWriter = null; }
+      aiToast.classList.remove('show');
+    }
+    overlay.ldpAiCleanup = cleanup;
+
+    // AI总结按钮：idle 后台静默生成 / loading 切换进度面板 / done 直接展示缓存
+    btn.addEventListener('click', function () {
+      if (state === 'idle') {
+        startSummarize({ openPanel: false });
+      } else if (state === 'loading') {
+        if (aiOverlay.hidden) showPanel(); else hidePanel();
+      } else {
+        showPanel();
+      }
+    });
 
     // 关闭
     aiClose.addEventListener('click', hidePanel);
 
-    // 重新总结
-    aiRetry.addEventListener('click', doSummarize);
+    // 重新总结（用户主动发起时才展开面板）
+    aiRetry.addEventListener('click', function () { startSummarize({ openPanel: true }); });
 
     // 复制
     aiCopy.addEventListener('click', function () {
-      if (!aiOriginalText) { alert('总结内容尚未生成。'); return; }
-      navigator.clipboard.writeText(aiOriginalText).then(function () {
+      if (!summaryText) { alert('总结内容尚未生成。'); return; }
+      navigator.clipboard.writeText(summaryText).then(function () {
         var span = aiCopy.querySelector('span');
         var orig = span.textContent;
         span.textContent = '已复制！';
