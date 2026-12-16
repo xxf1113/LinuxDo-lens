@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LinuxDo 增强阅读 + AI总结
 // @namespace    https://linux.do/
-// @version      1.6.11
+// @version      1.6.12
 // @license      MIT
 // @description  在 LINUX DO 列表页点击标题即可弹窗预览整帖，楼中楼展示、点赞、回复、收藏、原图灯箱一应俱全，并按真实阅读节奏上报已读进度——无需离开列表页，也无需反复返回。集成 AI 网页内容总结，一键总结主贴及评论区讨论。
 // @author       Fashion
@@ -410,18 +410,33 @@
       border-top:1px solid color-mix(in srgb,var(--primary) 8%,transparent);
       display:flex;justify-content:flex-end;gap:8px;align-items:center;
       flex-shrink:0;background:var(--secondary,#fff);flex-wrap:wrap;}
-    .ldp-ai-footer button{padding:4px 12px;background:var(--secondary,#fff);
+    .ldp-ai-prompt-label{display:inline-flex;align-items:center;height:30px;margin:0;
+      padding:0;font-size:12px;line-height:1;color:var(--primary-medium,#8c8c8c);
+      white-space:nowrap;}
+    .ldp-ai-footer button{margin:0;padding:0 12px;height:30px;min-height:0;
+      box-sizing:border-box;background:var(--secondary,#fff);
       color:var(--primary-medium,#595959);
       border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
       border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;
-      gap:4px;transition:background .15s,color .15s;font-size:12px;height:30px;font-family:inherit;}
+      justify-content:center;gap:5px;font-size:12px;line-height:1;font-family:inherit;
+      transition:background .15s,color .15s,border-color .15s;}
+    .ldp-ai-footer button svg{display:block;flex:none;}
     .ldp-ai-footer button:hover{color:var(--primary,#111827);
-      background:var(--primary-very-low,#f3f4f6);}
-    .ldp-ai-footer select{padding:4px 8px;
+      background:var(--primary-very-low,#f3f4f6);
+      border-color:color-mix(in srgb,var(--primary) 18%,transparent);}
+    .ldp-ai-footer select{margin:0;padding:0 26px 0 10px;height:30px;min-height:0;
+      box-sizing:border-box;
       border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
-      border-radius:7px;font-size:12px;background:var(--secondary,#fff);
-      color:var(--primary-medium,#595959);height:30px;outline:none;max-width:140px;}
-    .ldp-ai-footer select:hover{border-color:color-mix(in srgb,var(--primary) 24%,transparent);}
+      border-radius:7px;font-size:12px;line-height:1;font-family:inherit;
+      background-color:var(--secondary,#fff);color:var(--primary-medium,#595959);
+      outline:none;max-width:156px;cursor:pointer;vertical-align:middle;
+      appearance:none;-webkit-appearance:none;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238c8c8c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+      background-repeat:no-repeat;background-position:right 8px center;background-size:12px 12px;
+      transition:border-color .15s,color .15s,background-color .15s;}
+    .ldp-ai-footer select:hover{color:var(--primary,#111827);
+      background-color:var(--primary-very-low,#f3f4f6);
+      border-color:color-mix(in srgb,var(--primary) 24%,transparent);}
     .ldp-ai-loading{text-align:center;padding:28px 20px;color:var(--primary-medium,#8c8c8c);
       display:flex;flex-direction:column;align-items:center;gap:10px;}
     .ldp-ai-spinner{width:22px;height:22px;border:2px solid var(--primary-low,#f0f0f0);
@@ -432,8 +447,6 @@
       background:color-mix(in srgb,#ef4444 8%,var(--secondary,#fff));
       border:1px solid color-mix(in srgb,#ef4444 30%,transparent);
       border-radius:8px;font-size:13px;}
-    .ldp-ai-prompt-label{font-size:12px;color:var(--primary-medium,#8c8c8c);
-      white-space:nowrap;}
 
     /* 后台总结完成/失败的轻提示胶囊（底栏右上方） */
     .ldp-ai-toast{position:absolute;right:24px;bottom:64px;z-index:15;
@@ -2184,9 +2197,7 @@
           <div class="ldp-ai-content"></div>
           <div class="ldp-ai-footer">
             <span class="ldp-ai-prompt-label">总结风格：</span>
-            <select class="ldp-ai-prompt-select">
-              <option value="">--当前提示词--</option>
-            </select>
+            <select class="ldp-ai-prompt-select"></select>
             <button class="ldp-ai-retry" title="重新总结">
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.5 17.6A9 9 0 1 0 2 11"/></svg>
               <span>重新总结</span>
@@ -2946,15 +2957,6 @@
 (function () {
   'use strict';
 
-  // --- 默认配置 ---
-  const AI_DEFAULT_CONFIG = {
-    API_URL: 'https://api.deepseek.com',
-    API_KEY: '',
-    MAX_TOKENS: 5000,
-    PROMPT: '请总结以下帖子内容，分两部分输出：1. 主贴要点：概括楼主的主要观点、问题或信息；2. 评论综合：将所有评论作为一个整体，提炼共同观点、不同立场、讨论焦点和有价值的补充信息，不要逐条总结评论。要求准确、有条理，使用markdown格式。',
-    MODEL: 'deepseek-v4-flash'
-  };
-
   // --- 预设提示词模板 ---
   const PROMPT_TEMPLATES = [
     { title: '主贴+评论总结', content: '请总结以下帖子内容，分两部分输出：\n\n### 主贴要点\n- 概括楼主的主要观点、问题或信息\n\n### 评论综合\n- 将所有评论作为一个整体综合分析，提炼共同观点、不同立场、讨论焦点和有价值的补充信息\n- 不要逐条总结评论，也不要罗列楼层号\n\n要求准确、有条理，使用markdown格式。' },
@@ -2968,6 +2970,34 @@
     { title: '表格化总结', content: '请将内容重点提取并整理成markdown表格格式。表格应当包含以下列：\n| 主题/概念 | 核心要点 | 补充说明 |\n要求条理清晰，重点突出，易于阅读。' },
     { title: '要点清单', content: '请将内容整理成简洁的要点清单，要求：\n1. 用markdown的项目符号格式\n2. 每点都简洁明了（不超过20字）\n3. 按重要性排序\n4. 分类呈现（如适用）\n5. 突出关键词或数字' },
   ];
+
+  // --- 旧版默认提示词（兼容老用户已保存的 GM_setValue） ---
+  const LEGACY_DEFAULT_PROMPT = '请总结以下帖子内容，分两部分输出：1. 主贴要点：概括楼主的主要观点、问题或信息；2. 评论综合：将所有评论作为一个整体，提炼共同观点、不同立场、讨论焦点和有价值的补充信息，不要逐条总结评论。要求准确、有条理，使用markdown格式。';
+
+  // --- 默认配置 ---
+  const AI_DEFAULT_CONFIG = {
+    API_URL: 'https://api.deepseek.com',
+    API_KEY: '',
+    MAX_TOKENS: 5000,
+    PROMPT: PROMPT_TEMPLATES[0].content,
+    MODEL: 'deepseek-v4-flash'
+  };
+
+  // --- 提示词 ↔ 模板名匹配 ---
+  function normalizePromptText(text) {
+    return String(text || '').replace(/\r\n/g, '\n').trim();
+  }
+
+  function matchPromptTemplateTitle(promptText) {
+    var normalized = normalizePromptText(promptText);
+    if (!normalized || normalized === normalizePromptText(LEGACY_DEFAULT_PROMPT)) {
+      return PROMPT_TEMPLATES[0].title;
+    }
+    var matched = PROMPT_TEMPLATES.find(function (t) {
+      return normalizePromptText(t.content) === normalized;
+    });
+    return matched ? matched.title : '';
+  }
 
   // --- 内置 AI 服务常量 ---
   const AI_BASE_URL = 'https://page-ag-testing-ohftxirgbn.cn-shanghai.fcapp.run';
@@ -3300,11 +3330,18 @@
     var aiToast = overlay.querySelector('.ldp-ai-toast');
     var aiToastText = aiToast.querySelector('.ldp-ai-toast-text');
 
-    // 填充提示词模板下拉框
-    aiPromptSelect.innerHTML = '<option value="">--当前提示词--</option>' +
-      PROMPT_TEMPLATES.map(function (t) {
+    // 底栏「总结风格」回显：仅当提示词不属于任何预设模板时才展示自定义项
+    function syncPromptSelect() {
+      var matchedTitle = matchPromptTemplateTitle(aiLoadConfig().PROMPT);
+      var optionsHtml = '';
+      if (!matchedTitle) optionsHtml += '<option value="">自定义提示词</option>';
+      optionsHtml += PROMPT_TEMPLATES.map(function (t) {
         return '<option value="' + t.title + '">' + t.title + '</option>';
       }).join('');
+      aiPromptSelect.innerHTML = optionsHtml;
+      aiPromptSelect.value = matchedTitle;
+    }
+    syncPromptSelect();
 
     // --- 每个弹窗独立的总结状态机 ---
     var defaultBtnHtml = btn.innerHTML;
@@ -3510,6 +3547,7 @@
       if (template) {
         aiSaveConfig({ PROMPT: template.content });
       }
+      syncPromptSelect();
     });
 
     // --- 设置弹窗 ---
@@ -3570,7 +3608,7 @@
             '<label>预设提示词</label>' +
             '<div class="ldp-ai-set-row">' +
               '<select id="ldp-ai-template-select">' +
-                '<option value="">--选择--</option>' +
+                '<option value="">自定义提示词</option>' +
                 PROMPT_TEMPLATES.map(function (t) { return '<option value="' + t.title + '">' + t.title + '</option>'; }).join('') +
               '</select>' +
             '</div>' +
@@ -3592,6 +3630,9 @@
       var templateSelect = setOverlay.querySelector('#ldp-ai-template-select');
       var fontSizeInput = setOverlay.querySelector('#ldp-ai-font-size');
       var fontSizeValue = setOverlay.querySelector('.ldp-ai-font-value');
+
+      // 设置内预设模板下拉框按当前提示词回显
+      templateSelect.value = matchPromptTemplateTitle(config.PROMPT) || '';
 
       // 字体大小：即时生效并单独保存（显示偏好，不随配置切换变化）
       fontSizeInput.addEventListener('input', function () {
@@ -3618,6 +3659,7 @@
         setOverlay.querySelector('#ldp-ai-model').value = cfg.MODEL || '';
         setOverlay.querySelector('#ldp-ai-max-tokens').value = cfg.MAX_TOKENS || 5000;
         setOverlay.querySelector('#ldp-ai-prompt').value = cfg.PROMPT || '';
+        templateSelect.value = matchPromptTemplateTitle(cfg.PROMPT) || '';
       }
 
       // 配置切换
@@ -3626,6 +3668,7 @@
         if (name && aiApplyConfig(name)) {
           var cfg = aiLoadConfig();
           populateForm(cfg);
+          syncPromptSelect();
         }
       });
 
@@ -3636,6 +3679,7 @@
         if (allConfigs[newName]) { alert('配置名已存在'); return; }
         aiSaveConfigAs(newName, collectConfig());
         aiApplyConfig(newName);
+        syncPromptSelect();
         setOverlay.remove();
         showSettingsDialog();
       });
@@ -3646,6 +3690,7 @@
         if (!name) return;
         if (!confirm('确定要删除配置"' + name + '"吗？')) return;
         aiDeleteConfig(name);
+        syncPromptSelect();
         setOverlay.remove();
         showSettingsDialog();
       });
@@ -3681,6 +3726,7 @@
       // 保存
       saveBtn.addEventListener('click', function () {
         aiSaveConfig(collectConfig());
+        syncPromptSelect();
         setOverlay.remove();
       });
 
