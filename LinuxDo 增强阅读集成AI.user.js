@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LinuxDo 增强阅读 + AI总结
 // @namespace    https://linux.do/
-// @version      1.6.12
+// @version      1.6.13
 // @license      MIT
 // @description  在 LINUX DO 列表页点击标题即可弹窗预览整帖，楼中楼展示、点赞、回复、收藏、原图灯箱一应俱全，并按真实阅读节奏上报已读进度——无需离开列表页，也无需反复返回。集成 AI 网页内容总结，一键总结主贴及评论区讨论。
 // @author       Fashion
@@ -1692,6 +1692,17 @@
         }
         return;
       }
+    });
+
+    // Boost 输入框按 Enter 直接发送（输入法组字中的 Enter 不触发）
+    modal.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      const input = e.target.closest('.ldp-boost-input');
+      if (!input) return;
+      e.preventDefault();
+      const wrap = input.closest('.ldp-boost-input-wrap');
+      const submit = wrap && wrap.querySelector('.ldp-boost-submit');
+      if (submit && !submit.disabled) submit.click();
     });
   }
 
