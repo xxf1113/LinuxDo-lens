@@ -1,29 +1,27 @@
 # LinuxDo 增强阅读 + AI 总结 — Agent 交接文档
 
-> 更新时间：2026-12-15  
-> 交接版本：`v1.6.10`  
+> 更新时间：2026-12-24  
+> 交接版本：`v1.6.13`（文件 3764 行，约 174 KB）  
 > 仓库：`D:\APP\LinuxDo增强阅读+AI总结`  
 > 远程：`https://github.com/xxf1113/LinuxDo-lens.git`  
-> 分支：`main`  
-> 当前提交：`46b7734 修复: 移除油猴沙箱下 MouseEvent view:window 异常并完善原生名片唤起与层级`
+> 分支：`main`（本地与 `origin/main` 一致）  
+> 当前提交：`1e60f7b 修复: Boost 输入框支持按 Enter 发送`
 
 ---
 
 ## 1. 项目定位
 
-这是一个面向 [LinuxDo](https://linux.do/) 的 Tampermonkey/Violentmonkey 用户脚本。
+面向 [LinuxDo](https://linux.do/) 的 Tampermonkey / Violentmonkey 用户脚本，单文件油猴脚本，没有构建系统、没有 npm 工程。
 
 核心能力：
 
-- 在 LinuxDo 列表页点击标题，直接在弹窗中阅读整帖，不离开列表页。
-- 使用 Discourse 嵌套树 API 还原楼中楼层级。
-- 支持点赞、回复、Boost、收藏、图片灯箱、视频占位播放、KaTeX 公式。
-- 按真实停留时长上报已读进度。
-- 右侧楼层导航、双向懒加载、通知链接直达楼层。
-- 集成 AI 总结，支持内置 AI 与任意 OpenAI 兼容 API。
-- 点击弹窗内用户头像，唤起 Discourse 原生 `#user-card` 用户名片。
-
-主文件是单文件油猴脚本，没有构建系统，没有 npm 工程。
+- 列表页 / 搜索页 / 通知面板点击标题，在弹窗中阅读整帖，不离开列表页。
+- 基于 Discourse 嵌套树 API（`/n/-/`）还原楼中楼层级；通知链接与「已读跳未读」走扁平流精确定位。
+- 点赞、回复（支持 `Ctrl+V` 粘贴上传图片）、Boost（含按 Enter 直接发送）、收藏、图片灯箱、视频占位播放、KaTeX 公式。
+- 按真实停留时长批量上报已读进度（`/topics/timings`）。
+- 右侧竖排楼层导航胶囊、上下双向懒加载、骨架屏。
+- AI 总结：**后台静默生成 + 底栏多状态按钮 + 轻提示胶囊 + 每弹窗独立结果缓存**；支持零配置内置 AI 与任意 OpenAI 兼容 API；10 种预设提示词模板。
+- 点击弹窗内头像，唤起 Discourse 原生 `#user-card` 用户名片（不手写卡片）。
 
 ---
 
@@ -32,11 +30,12 @@
 | 文件 | 作用 | 注意事项 |
 |---|---|---|
 | `LinuxDo 增强阅读集成AI.user.js` | 生产主文件，增强阅读 + AI 总结 | 当前唯一需要维护的功能文件 |
-| `LinuxDo 增强阅读.txt` | 增强阅读独立版参考源码 | 不是构建产物，不会自动同步主文件 |
-| `AI网页内容总结.txt` | AI 总结独立版参考源码 | 同上 |
-| `README.md` | 用户说明、功能表、技术细节 | 当前内容停留在 `v1.6.6`，版本号和更新日志已过期 |
-| `AGENTS.md` | Agent 工作规则 | 要求每次改文件后自动提交并推送 |
-| `AGENT_HANDOFF.md` | 本文档 | 交接信息 |
+| `LinuxDo 增强阅读.txt` | 增强阅读独立版历史参考源码 | 不是构建产物，不会自动同步主文件 |
+| `AI网页内容总结.txt` | AI 总结独立版历史参考源码 | 同上 |
+| `README.md` | 用户说明、功能表、技术架构、更新日志 | **当前更新日志停在 `v1.6.10`**，缺 `v1.6.11`～`v1.6.13` 条目；「仓库结构」里主脚本版本号也仍写 `v1.6.10` |
+| `AGENTS.md` | Agent 工作规则 | 每次改文件后自动 `git add` / `commit` / `push`；提交信息简体中文；推送失败必须如实报告 |
+| `AGENT_HANDOFF.md` | 本文档 | 架构与开发交接 |
+| `.zcode/plans/plan-sess_10e81cc9-...md` | 早期「AI 总结全量抓取评论方案」计划稿 | 已被 git 跟踪，仅作历史记录，勿当规范 |
 
 除非用户明确要求同步独立版，否则不要改两个 `.txt`。
 
@@ -56,12 +55,10 @@
 // @run-at       document-idle
 ```
 
-- `BASE = location.origin`，脚本依赖当前站点 origin。
-- 生产目标只有 `https://linux.do/*`。
-- 通过 Tampermonkey/Violentmonkey 加载。
-- 更新后必须刷新 LinuxDo 页面。
+- `BASE = location.origin`，脚本依赖当前站点 origin；生产目标只有 `https://linux.do/*`。
+- 通过 Tampermonkey / Violentmonkey 加载；更新脚本后必须刷新 LinuxDo 页面。
 
-安装/更新地址：
+安装 / 更新地址：
 
 ```text
 https://raw.githubusercontent.com/xxf1113/LinuxDo-lens/main/LinuxDo%20%E5%A2%9E%E5%BC%BA%E9%98%85%E8%AF%BB%E9%9B%86%E6%88%90AI.user.js
@@ -71,56 +68,85 @@ https://raw.githubusercontent.com/xxf1113/LinuxDo-lens/main/LinuxDo%20%E5%A2%9E%
 
 ## 4. 代码结构
 
-主文件约 3500 行，由两个大 IIFE 组成：
+主文件由两个大 IIFE 组成：
 
-1. 增强阅读模块：弹窗 UI、数据加载、渲染、交互、已读追踪。
-2. AI 总结模块：配置、内容提取、API 调用、Markdown 渲染、设置面板。
+1. **增强阅读模块**（约 18–2966 行）：样式、弹窗 UI、数据加载、渲染、交互、已读追踪、用户名片桥接、楼层导航。
+2. **AI 总结模块**（约 2967–3763 行）：配置与模板、内容提取、API 调用、Markdown 渲染、状态机与设置面板，通过 `window.__LDP_AI__.initAISummary(overlay, ctx)` 接入阅读弹窗。
 
-### 4.1 模块索引（v1.6.10 行号）
+### 4.1 模块索引（v1.6.13 行号）
 
 | 行号 | 模块 | 说明 |
 |---|---|---|
-| 36 | `1. 样式` | 全部弹窗、楼层、Boost、灯箱、AI 面板 CSS |
-| 497 | `2. 工具函数` | `esc`、`escAttr`、头像渲染等 |
-| 519 | `2.7 原生用户名片桥接` | 本轮重点，头像 → 原生名片 |
-| 737 | `2.5 嵌套树 API 封装` | `fetchNestedTree`、`fetchAllTopicPosts` |
-| 869 | `2.6 Boosts 气泡渲染辅助` | `renderBoosts` |
-| 885 | `3. 单图灯箱` | `openLightbox` |
-| 943 | `4. 已读追踪器` | `createReadTracker` |
-| 1020 | `6. 树形递归渲染` | `renderNestedTree` |
-| 1108 | `7. 渲染单条` | `renderPost`，主楼/评论/楼中楼共用 |
-| 1290 | `8. 回复框` | 回复 UI |
-| 1353 | `9. 加载剩余子回复` | 楼中楼“展示更多” |
-| 1444 | `10. 事件委托` | `bindActions`，楼层内交互总入口 |
-| 1648 | `12. 收藏` | 收藏绑定 |
-| 1699 | `13. 定位` | 通知链接递归定位楼层 |
-| 2074 | `14. 弹窗主体` | `openModal`，生命周期、加载、骨架屏、底部栏 |
-| 2797 | 名片内交互 | 名片链接新标签页、私信/聊天关闭阅读弹窗 |
-| 2860 | `15. 拦截标题/通知点击` | 列表页入口 |
-| 2909 | AI 模块开始 | AI 默认配置、模板 |
-| 3253 | `initAISummary` | AI 面板初始化 |
+| 36 | `1. 样式` | 全部弹窗、楼层、Boost、灯箱、AI 面板 CSS（120–141 为 AI 底栏按钮多状态样式） |
+| 355 | `AI 总结面板` 样式 | `.ldp-ai-overlay`、`.ldp-ai-footer`（409 起，控件 30px 对齐）、`.ldp-ai-toast`（452 起） |
+| 475 | AI 设置弹窗样式 | `.ldp-ai-set-overlay`（z-index 2147483500） |
+| 517 | 原生名片层级提升 CSS | `body.ldp-open` 下把 `#user-card` / `.fk-d-menu[data-identifier="usercard"]` 提到 2147483520，cloak 到 2147483510 |
+| 530 | `applySavedFontSize` | 读取 `LDP_FONT_SIZE`（12–24），写入 `--ldp-font-size` |
+| 547 | `2. 工具函数` | `esc`、`escAttr`、`getUserProfileUrl`、`renderAvatarHtml`、`ICONS`（538） |
+| 569 | `2.7 原生用户名片桥接` | 重点模块，见第 6 节 |
+| 731 | `fmtTime` / `csrfToken` / `fetchJSON` / `apiSend` / `ensureMe` | 通用请求与站点会话 |
+| 787 | `2.5 嵌套树 API 封装` | `fetchNestedTree`、`fetchAllTopicPosts`、`fetchNestedChildren`、`fetchAllNestedChildren`、`indexTree`、`indexPostsByNumber`、`likeInfo` |
+| 899 | `2.5 通知链接解析` | `parseTopicHref` |
+| 919 | `2.6 Boosts 气泡渲染辅助` | `renderBoosts` |
+| 935 | `3. 单图灯箱` | `openLightbox`、`resolveOriginalSrc`、`activateVideoPlaceholder` |
+| 993 | `4. 已读追踪器` | `createReadTracker` |
+| 1070 | `6. 树形递归渲染` | `renderNestedTree`、`renderLoadMoreButton` |
+| 1120 | `7. 楼层归位（扁平流降级用）` | `attachPost` |
+| 1150 | `7. 渲染单条` | `renderPost`，主楼 / 评论 / 楼中楼共用 |
+| 1248 | `7.1 KaTeX 公式渲染` | `loadAsset`、`loadKatex`、`renderMath` |
+| 1340 | `8. 回复框` | `ensureReplyBox` |
+| 1356 | `图片粘贴上传` | `uploadImage`、`insertAtCursor`、`bindPasteEvent` |
+| 1403 | `9. 加载剩余子回复` | `loadAllChildren` |
+| 1472 | `9. 楼层归位辅助` | `reflowPending` |
+| 1493 | `10. 事件委托` | `bindActions`（含 1697 行 Boost 输入框 Enter 发送） |
+| 1709 | `12. 收藏` | `bindBookmark`、`bindFooterLike`、`updateCommentsHeader` |
+| 1760 | `13. 定位` | `waitForScrollEnd`、`resolveTargetPostNumber`、`fetchPostForLocate`、`ensurePostPlacement`、`expandTargetAncestorChain`、`locatePost`、`createFloorNavigator`（1917） |
+| 2099 | `SKELETON_HTML` | 骨架屏模板 |
+| 2120 | `14. 弹窗主体` | `openModal`（2135），生命周期、骨架屏、底栏、AI 面板挂载、双向懒加载、`onEsc` |
+| 2932 | `15. 拦截标题/通知点击` | 列表页/搜索/通知入口 |
+| 2967 | AI 模块开始 | `PROMPT_TEMPLATES`（2972）、`LEGACY_DEFAULT_PROMPT`（2986）、`AI_DEFAULT_CONFIG`（2989） |
+| 2998 | `normalizePromptText` / `matchPromptTemplateTitle` | 提示词 ↔ 模板名匹配（3002） |
+| 3014 | `AI_BASE_URL` / `AI_SP` | 内置 AI 端点与压缩系统提示词（3015） |
+| 3018 | AI 配置管理 | `aiLoadConfig`、`aiSaveConfig`、`aiGetAllConfigs`、`aiApplyConfig`、`aiSaveConfigAs`、`aiDeleteConfig` |
+| 3075 | `shouldUseBuiltinAI` / `decodeAIPrompt` | API_KEY 为空走内置 AI；`AI_SP` 经 XOR + `DecompressionStream('deflate')` 解码 |
+| 3107 | `aiMarkdown` / `aiTypeWriter` | `markdown-it` 渲染；打字机返回 `cancel()` |
+| 3140 | 内容提取 | `getModalContent`、`htmlToText`、`buildTopicContent`（3186，单条截断 1000 字、评论总上限 150000 字） |
+| 3231 | `aiRequestJSON` | 统一 `GM.xmlHttpRequest` 30 秒超时，Promise 必然 settle |
+| 3270 | `summarizeTopic` | 纯异步，只返回总结文本，不写 DOM |
+| 3309 | `estimateTokens` / `formatTokenCount` | Token 估算与格式化 |
+| 3329 | `initAISummary` | 每弹窗独立状态机、底栏按钮、轻提示胶囊、设置弹窗（3565） |
+| 3762 | `window.__LDP_AI__` | 阅读模块调用 AI 模块的桥 |
 
-行号会随改动漂移，优先用函数名搜索。
+行号会随改动漂移，优先用函数名 / 注释锚点搜索。
 
 ### 4.2 关键函数
 
 | 函数 | 行号 | 作用 |
 |---|---:|---|
-| `getUserProfileUrl` | 502 | 构造 `/u/<username>`，过滤空用户名和“未知” |
-| `renderAvatarHtml` | 507 | 统一生成头像 `<a data-user-card>` + `<img>` |
-| `getUserCardEl` | 527 | 探测当前可见的原生名片 |
-| `closeUserCard` | 553 | 关闭原生名片并清理代理 |
-| `tryTriggerUserCardOnHost` | 574 | 在指定容器派发代理点击 |
-| `openNativeUserCard` | 630 | 多容器探测、兜底、定时清理 |
-| `fetchNestedTree` | 744 | `/n/-/<topicId>.json` |
-| `fetchAllTopicPosts` | 757 | AI 总结全量抓取 |
-| `renderBoosts` | 870 | Boost 气泡头像与内容 |
-| `createReadTracker` | 944 | IntersectionObserver + timings 上报 |
-| `renderPost` | 1108 | 单楼层 HTML |
-| `bindActions` | 1444 | 弹窗内点击事件委托 |
-| `openModal` | 2074 | 阅读弹窗生命周期 |
-| `initAISummary` | 3253 | AI 面板 |
-| `window.__LDP_AI__` | 3536 | 阅读模块调用 AI 模块的桥 |
+| `esc` / `escAttr` | 548 / 550 | HTML 转义 / 属性转义 |
+| `getUserProfileUrl` | 552 | 构造 `/u/<username>`，过滤空用户名和「未知」 |
+| `renderAvatarHtml` | 557 | 统一生成头像 `<a data-user-card>` + `<img>` |
+| `getUserCardEl` | 577 | 探测当前可见的原生名片 |
+| `cleanupUserCardProxy` | 593 | 清理代理锚点与定时器 |
+| `closeUserCard` | 603 | 关闭原生名片并清理代理 |
+| `tryTriggerUserCardOnHost` | 624 | 在指定宿主容器派发代理点击 |
+| `openNativeUserCard` | 680 | 多容器探测、兜底新标签页、3 秒后检查 |
+| `fetchNestedTree` | 794 | `GET /n/-/{topicId}.json?sort=old` |
+| `fetchAllTopicPosts` | 807 | AI 总结全量抓取（`/t/{id}.json` + `post_ids[]` 分批补拉） |
+| `fetchAllNestedChildren` | 844 | 分页拉取某楼全部直接子回复 |
+| `parseTopicHref` | 908 | 解析 topicId 与 targetPostNumber |
+| `renderBoosts` | 920 | Boost 气泡头像与内容 |
+| `openLightbox` | 936 | 原图灯箱 |
+| `createReadTracker` | 994 | IntersectionObserver + timings 上报 |
+| `renderNestedTree` | 1078 | 递归渲染楼中楼 |
+| `renderPost` | 1158 | 单楼层 HTML（已删除占位也在内） |
+| `bindActions` | 1494 | 弹窗内点击（+ 1697 keydown）事件委托总入口 |
+| `createFloorNavigator` | 1917 | 右侧竖排楼层导航胶囊 |
+| `openModal` | 2135 | 阅读弹窗生命周期、Esc 优先级、关闭清理 |
+| `initAISummary` | 3329 | AI 面板、状态机、缓存、设置弹窗 |
+| `startSummarize` | 3432 | 后台总结主流程（内部函数） |
+| `cleanup` | 3513 | 弹窗关闭清理（`overlay.ldpAiCleanup`） |
+| `showSettingsDialog` | 3565 | AI 设置弹窗（配置管理、字体大小、模板） |
 
 ---
 
@@ -128,7 +154,7 @@ https://raw.githubusercontent.com/xxf1113/LinuxDo-lens/main/LinuxDo%20%E5%A2%9E%
 
 ### 5.1 入口
 
-`15. 拦截标题/通知点击` 在 `document` 捕获阶段监听：
+`15. 拦截标题/通知点击` 在 `document` capture 阶段监听：
 
 - `a.title`
 - `a.raw-topic-link`
@@ -139,46 +165,45 @@ https://raw.githubusercontent.com/xxf1113/LinuxDo-lens/main/LinuxDo%20%E5%A2%9E%
 流程：
 
 1. `parseTopicHref()` 解析 topicId 和 targetPostNumber。
-2. 普通标题点击调用 `openModal(topicId, 0)`。
-3. 通知链接调用 `openModal(topicId, targetPostNumber)`。
-4. `openModal` 创建 `.ldp-overlay`，挂到 `document.body`。
+2. 通知面板内带楼层号 → `openModal(topicId, N)`（场景 C：直达第 N 楼）。
+3. 列表页/搜索页标题 → `openModal(topicId, 0)`（场景 A/B：自动判断是否已读跳未读）。
 
-### 5.2 正常阅读
+### 5.2 正常阅读（嵌套树）
 
-1. `fetchNestedTree(topicId, 0)` 获取：
-   - `op_post`
-   - `roots`
-   - `topic`
-   - `has_more_roots`
-2. 建立 `idToPost` 和 `ctx.postMap` 混合索引。
-3. `renderPost(opPost)` 渲染主楼。
-4. `renderNestedTree(roots)` 递归渲染评论。
-5. `bindActions(modal, ctx)` 绑定楼层交互。
-6. `tracker.start()` 启动已读追踪。
+1. `fetchNestedTree(topicId, 0)` 获取 `op_post`、`roots`、`topic`、`has_more_roots`。
+2. 建立 `idToPost` / `ctx.nodeMap` / `ctx.postMap` 混合索引（`indexTree` / `indexPostsByNumber`）。
+3. `renderPost(opPost)` 渲染主楼，`renderNestedTree(roots)` 递归渲染评论。
+4. `bindActions(modal, ctx)` 绑定楼层交互；`tracker.start()` 启动已读追踪。
+5. `initAISummary(overlay, ctx)` 初始化 AI 底栏与面板。
 
-### 5.3 通知定位
+### 5.3 通知定位 / 已读跳未读（扁平流）
 
-有目标楼层时走扁平流定位：
+1. `targetPostNumber === 0` 时先请求 `/t/{id}.json?track_visit=true&forceLoad=true` 取 `last_read_post_number`，有未读则改成 `lastRead + 1`。
+2. 需要定位时请求 `/t/{id}.json?post_number=N`，`resolveTargetPostNumber()` 处理不可见楼层，加载窗口帖子并渲染主楼。
+3. `anchorData.post_stream.posts` 逐条 `attachPost()` 构建楼中楼关系。
+4. `locatePost()` → `expandTargetAncestorChain()` 递归展开祖先链 → 高亮目标楼层。
+5. 定位完成后才解除 `isAnchoring` 锁，开放双向懒加载。
 
-1. `/t/<id>.json` 或附近帖子 API。
-2. 递归展开目标楼层祖先链。
-3. 滚动到目标楼层并高亮。
-4. 定位完成后才开放双向懒加载。
+### 5.4 双向懒加载
 
-### 5.4 懒加载
+- 底部 sentinel（`IntersectionObserver`）+ 滚动兜底触发 `loadDown()`；顶部 sentinel 触发 `loadUp()`，按 `PAGE_SIZE=20` 从 `streamFull` 分批补拉。
+- `loadUp` 会记录 `scrollHeight` / `scrollTop` 并在插入前保持视觉位置。
+- 到底/到顶显示 `.ldp-bottom-tip` / `.ldp-top-tip`。
 
-- 底部 sentinel + `IntersectionObserver` 触发 `loadDown()`。
-- 顶部 sentinel 触发 `loadUp()`。
-- 同时保留 scroll 兜底监听。
-- 加载期间通过 sentinel/滚动位置保持视觉稳定。
+### 5.5 已读追踪
+
+- `IntersectionObserver`（root 为 `.ldp-body`，threshold `[0, 0.5, 1]`），可见比例 ≥ 0.5 计入 `visible`。
+- 每秒 tick 累计 `dwell`（仅 `document.visibilityState === 'visible'` 时）。
+- 每 5 秒 flush：只上报累计 ≥ 1500ms 且相对上次有增量的楼层，`POST /topics/timings` 带 `X-SILENCE-LOGGER: true`；成功后给楼层加 `.ldp-read`；失败则回滚 `reported`。
+- 关闭弹窗时 `tracker.stop()` 做最后一次 tick + flush。
 
 ---
 
-## 6. 原生用户名片桥接（本轮重点）
+## 6. 原生用户名片桥接
 
 ### 6.1 目标
 
-弹窗内头像点击后，弹出与 LinuxDo 原生完全一致的用户名片，包含状态、徽章、点数、作品集、关注等插件内容；不手写卡片。
+点击弹窗内头像（主楼 / 评论 / 楼中楼 / 新回复 / Boost 气泡），弹出与 LinuxDo 原生一致的用户名片，包含状态、徽章、点数、作品集、关注等插件内容；不手写卡片。
 
 ### 6.2 实现方式
 
@@ -187,45 +212,31 @@ https://raw.githubusercontent.com/xxf1113/LinuxDo-lens/main/LinuxDo%20%E5%A2%9E%
 ```html
 <a class="ldp-avatar-link"
    href="https://linux.do/u/<username>"
-   data-user-card="<username>">...</a>
+   data-user-card="<username>"
+   title="查看 @<username> 的名片">…<img></a>
 ```
 
-2. `bindActions` 先匹配头像链接：
+   `username` 为空或 `未知` 时降级为普通 `<img>`（不发链接）。
+
+2. `bindActions` 最先匹配头像链接：
 
 ```js
 const avatarLink = e.target.closest(
   'a.ldp-avatar-link[data-user-card], a.ldp-b-avatar-link[data-user-card]');
 ```
 
-3. 普通左键：
-   - `preventDefault()`
-   - `stopPropagation()`
-   - `openNativeUserCard(username, avatarLink)`
-
-4. `Ctrl/Cmd/Shift/Alt` 或非左键直接返回，保留浏览器原生新标签页行为。
-
-5. `openNativeUserCard` 顺序探测：
-   - `#main-outlet`
-   - `.modal-container`
-   - `#d-menu-portals`
-
-6. 每个容器内创建一个固定定位、透明、`pointer-events:none` 的代理 `<a data-user-card>`，位置与头像 rect 对齐。
-
-7. 向代理派发合成 `click`，让 Discourse 原生名片处理器接管。
-
-8. 原生名片打开后，通过 CSS 提升到阅读弹窗之上。
+3. 普通左键：`preventDefault()` → `stopPropagation()` → `openNativeUserCard(username, avatarLink)`。
+4. `Ctrl/Cmd/Shift/Alt` 或非左键直接 return，保留浏览器新标签页行为。
+5. `openNativeUserCard` 顺序探测宿主：`#main-outlet` → `.modal-container` → `#d-menu-portals`（去重）。
+6. 每个宿主内创建固定定位、透明、`pointer-events:none` 的代理 `<a data-user-card>`，坐标与头像 rect 对齐，并对宿主 `transform` 造成的偏移做一次校正。
+7. 向代理派发合成 `click`（`bubbles: true, cancelable: true, button: 0`），让 Discourse 原生名片处理器接管。
+8. 打开后用 CSS 提升到阅读弹窗之上（`body.ldp-open` 规则见 4.1）。
 
 ### 6.3 绝对不能破坏的约束
 
 #### A. 不能传 `view: window`
 
-油猴沙箱下 `window` 可能是 Proxy，以下代码会同步抛异常：
-
-```js
-new MouseEvent('click', { view: window })
-```
-
-错误：
+油猴沙箱下 `window` 可能是 Proxy，`new MouseEvent('click', { view: window })` 会同步抛：
 
 ```text
 TypeError: Failed to construct 'MouseEvent':
@@ -233,264 +244,339 @@ Failed to read the 'view' property from 'UIEventInit':
 Failed to convert value to 'Window'.
 ```
 
-因为 `bindActions` 是 `async`，异常会变成未捕获的 Promise rejection，表现为“点击头像完全无反应”。
-
-当前代码已经移除所有 `view: window`。新增事件时不要加回去。
+因为 `bindActions` 是 `async`，异常会变成未捕获的 Promise rejection，表现为「点击头像完全无反应」。当前代码已移除所有 `view: window`，**不要加回去**。
 
 #### B. 不能在原生处理器之前 `preventDefault()`
 
-Discourse 原生名片处理器会检查 `event.defaultPrevented`。如果代理锚点自己先 `preventDefault()`，原生处理器会直接放弃打开名片。
-
-当前策略：
+Discourse 原生名片处理器会检查 `event.defaultPrevented`。当前策略：
 
 - 不提前阻止。
-- 在 `window` 冒泡末端兜底：
-  - 事件到达 `window` 且未 `defaultPrevented`：说明原生未接管，阻止页面跳转。
-  - 事件未到达 `window`：原生处理器已 `stopPropagation()`，视为接管。
-  - 事件到达 `window` 但已 `defaultPrevented`：也视为接管。
+- 在 `window` 冒泡末端兜底：事件到达 `window` 且未 `defaultPrevented` → 说明原生未接管，阻止页面跳转；`reachedWindow` 为 false → 原生已 `stopPropagation`，视为接管；到达 `window` 但已 `defaultPrevented` → 也视为接管。
 
-#### C. 容器探测依赖事件传播
-
-真实 Discourse 验证结果：
+#### C. 容器探测依赖事件传播（真机验证结论）
 
 - `#main-outlet` / `#d-menu-portals` 内代理点击可唤起名片，事件不会冒泡到 `window`。
-- `body` 内代理点击不会唤起名片，事件到达 `window`。
-- 成功宿主会阻止冒泡，失败宿主会冒泡到底。
-
-不要在代理锚点上加会提前阻止默认行为的 target 阶段监听器。
+- `body` 内代理点击不会唤起名片，事件会到达 `window`。
+- 不要在代理锚点上加 target 阶段的 `preventDefault` 监听器。
 
 #### D. 切换头像
 
-不需要先派发假 `Escape` 或 `pointerdown` 关闭旧名片。直接清理旧代理并向新头像代理派发点击，Discourse 原生逻辑会切换到新用户名。已在真实 Discourse 验证。
+不需要先派发假 `Escape` / `pointerdown` 关旧名片。`openNativeUserCard` 开头会 `cleanupUserCardProxy()`，再向新头像代理派发点击；`ucLastTriggerEl === triggerEl && isUserCardOpen()` 时则视为再次点击同一头像，直接关闭。
 
 #### E. 代理清理竞态
 
-`pointerdown` 的 450ms 清理定时器必须保存当时的代理引用：
+`pointerdown` 的 450ms 清理定时器必须保存当时的代理引用再比对：
 
 ```js
 const anchorAtDown = ucProxyAnchor;
+if (!anchorAtDown) return;
 setTimeout(() => {
   if (ucProxyAnchor === anchorAtDown && !isUserCardOpen()) cleanupUserCardProxy();
 }, 450);
 ```
 
-否则切换头像时旧定时器可能误删刚创建的新代理。
-
 ### 6.4 未接管兜底
 
-如果三个容器都没有接管：
-
-```js
-window.open(profileUrl, '_blank', 'noopener,noreferrer');
-```
-
-避免再次出现静默无反应。注意浏览器弹窗拦截器可能影响非用户手势场景，但当前调用发生在 click 流程内。
+三个宿主都未接管时，`window.open(profileUrl, '_blank', 'noopener,noreferrer')`，避免静默无反应。打开后 3 秒仍未检测到名片会 `console.warn` 并清理代理（非破坏性）。
 
 ### 6.5 名片生命周期
 
 - `body.ldp-open`：阅读弹窗打开时添加。
-- `closeUserCard()`：点击 cloak 或派发 `keyup Escape` / `pointerdown`。
-- 弹窗 `close()` 会先关闭名片。
-- 点击遮罩层时：
-  - `window` 捕获阶段记录 `ucCardOpenAtPointerDown`。
-  - 如果当时名片开着，只关名片，不关阅读弹窗。
-- `.ldp-body` 滚动时关闭名片，避免脱离头像位置。
-- `Esc`：
-  - 名片打开时只关名片。
-  - 再按一次关闭阅读弹窗。
+- `closeUserCard()`：先点 cloak，仍在则派发 `keyup Escape`，再不行派发 `pointerdown`，最后清理代理。
+- 弹窗 `close()` 先 `closeUserCard()`。
+- 点击遮罩层：`window` capture 阶段 `pointerdown` 记录 `ucCardOpenAtPointerDown`；若当时名片开着，点击遮罩只关名片不关阅读弹窗。
+- `.ldp-body` 滚动时关闭名片。
+- `Esc` 顺序见 6.6。
 
-### 6.6 名片内链接
+### 6.6 Esc 与名片内链接
 
-名片内部链接处理器在 `15. 拦截标题` 之前：
+`onEsc`（2275）优先级：
 
-- 用户名、大头像、徽章、作品集等 `http/https` 链接：
-  - 阻止 Ember SPA 跳转。
-  - `window.open(url, '_blank', 'noopener,noreferrer')`。
-  - 关闭名片，保留阅读弹窗。
-- `.compose-pm` / `.chat-direct-message-btn`：
-  - 下一 tick 关闭阅读弹窗，避免底部编辑器被遮罩挡住。
+1. 若存在 `.ldp-lightbox` 或 `.ldp-ai-set-overlay` → 直接 return（它们自己处理 Esc）。
+2. 原生名片开着 → 关名片，不关弹窗。
+3. AI 总结面板开着 → 只把 `.ldp-ai-overlay` 设为 hidden，不关弹窗。
+4. 否则 `close()` 关闭阅读弹窗。
+
+名片内链接（在 `15. 拦截标题` 之前处理）：
+
+- 用户名、大头像、徽章、作品集等 `http/https` 链接：阻止 Ember SPA 跳转，`window.open(url, '_blank', 'noopener,noreferrer')`，关名片，保留阅读弹窗。
+- `.compose-pm` / `.chat-direct-message-btn`：下一 tick 关闭阅读弹窗，避免底部编辑器被遮罩挡住。
 
 ---
 
-## 7. z-index 层级
+## 7. Boost 输入框 Enter 发送（v1.6.13 新增）
 
-阅读弹窗相关固定层级：
+`bindActions` 末尾（1697）在 `modal` 上挂 `keydown` 委托：
 
-| 层级 | z-index |
-|---|---:|
-| AI 设置弹窗 `.ldp-ai-set-overlay` | `2147483500` |
-| 阅读弹窗 `.ldp-overlay` | `2147483000` |
-| 原生名片 cloak | `2147483510` |
-| 原生名片 | `2147483520` |
-| 图片灯箱 `.ldp-lightbox` | `2147483600` |
+```js
+modal.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+  const input = e.target.closest('.ldp-boost-input');
+  if (!input) return;
+  e.preventDefault();
+  const wrap = input.closest('.ldp-boost-input-wrap');
+  const submit = wrap && wrap.querySelector('.ldp-boost-submit');
+  if (submit && !submit.disabled) submit.click();
+});
+```
 
-名片 CSS 同时覆盖：
-
-- `#d-menu-portals:has([data-identifier="usercard"])`
-- `.fk-d-menu[data-identifier="usercard"]`
-- `.fk-d-menu-modal[data-identifier="usercard"]`
-- `#user-card`
-- `.user-card`
-
-`#user-card` / `.user-card` 的宽泛规则只改 z-index。在 Discourse Meta 上，页面内确实存在一个隐藏的 `#user-card` 占位节点，但高度为 0，不会被误显示。
+- 只匹配 `.ldp-boost-input`，不影响回复框 textarea（回复框换行仍正常）。
+- 中文输入法组字中的 Enter（`isComposing` / `keyCode === 229`）不触发。
+- 复用 `.ldp-boost-submit` 的点击逻辑，不复制发送代码。
 
 ---
 
 ## 8. AI 总结模块
 
-### 8.1 默认配置
+### 8.1 配置与存储
+
+GM 存储键：
+
+| 键 | 内容 |
+|---|---|
+| `saved_configs` | 多套配置对象 `{ 配置名: { API_URL, API_KEY, MODEL, MAX_TOKENS, PROMPT } }` |
+| `CURRENT_CONFIG_NAME` | 当前配置名 |
+| `LDP_FONT_SIZE` | 字体大小 12–24，默认 16（独立于 AI 配置） |
+
+默认配置：
 
 ```js
 const AI_DEFAULT_CONFIG = {
   API_URL: 'https://api.deepseek.com',
   API_KEY: '',
   MAX_TOKENS: 5000,
-  PROMPT: '请总结以下帖子内容...',
+  PROMPT: PROMPT_TEMPLATES[0].content,   // 即「主贴+评论总结」
   MODEL: 'deepseek-v4-flash'
 };
 ```
 
-### 8.2 内置 AI
+### 8.2 预设提示词模板与回显（v1.6.12）
 
-- `API_KEY` 为空时使用内置 AI。
-- 内置 endpoint：`https://page-ag-testing-ohftxirgbn.cn-shanghai.fcapp.run`
-- 请求：`/v1/chat/completions`
-- `AI_SP` 是一段约 5380 字符的 deflate 压缩系统提示词。
-- 历史事故：复制时丢失 2 个字符，导致内置 AI 全部报“请求超时”。
+- `PROMPT_TEMPLATES`（2972）共 10 个：主贴+评论总结、简短概括、通用总结、学术论文总结、新闻事件总结、时间轴梳理、观点对比、深度分析、表格化总结、要点清单。
+- `LEGACY_DEFAULT_PROMPT`（2986）：旧版单行默认提示词，仅用于兼容老用户已保存的 `GM_setValue`。
+- `normalizePromptText()`：`String(text || '').replace(/\r\n/g, '\n').trim()`。
+- `matchPromptTemplateTitle(promptText)`：
+  - 空值或等于 `LEGACY_DEFAULT_PROMPT` → 返回 `PROMPT_TEMPLATES[0].title`（主贴+评论总结）。
+  - 与任一模板 `content` 归一化后相等 → 返回该模板标题。
+  - 否则返回 `''`（自定义）。
+- `syncPromptSelect()`（3345，在 `initAISummary` 内）：
+  - 只有 `matchPromptTemplateTitle` 返回空串时才在选项顶部插入 `<option value="">自定义提示词</option>`。
+  - 其余只列 10 个预设项，并 `select.value = matchedTitle`。
+  - 调用时机：`initAISummary` 初始化时；底栏 `change` 事件保存后；设置弹窗保存、切换配置、新建/删除配置后。
+- 设置弹窗内 `#ldp-ai-template-select` 同样以 `matchPromptTemplateTitle(...) || ''` 回显，占位项文案为「自定义提示词」。
+- 弹窗 HTML 模板里的静态 `--当前提示词--` 占位已移除，下拉框初始为空、由 `syncPromptSelect()` 填充，避免闪烁旧文案。
 
-改动 AI 区域时：
+### 8.3 内置 AI 与自定义 AI
 
-- 不要格式化、换行、截断 `AI_SP`。
-- 不要用会改写长字符串的自动格式化工具。
+- `API_KEY` 为空 → 内置 AI：`POST https://page-ag-testing-ohftxirgbn.cn-shanghai.fcapp.run/v1/chat/completions`，`model: 'qwen3.5-flash'`，system 为 `decodeAIPrompt()` 解出的系统提示词，user 为 `<final_system_prompt>{PROMPT}</final_system_prompt><target_content>{content}</target_content>`。
+- 非空 → 自定义 OpenAI 兼容 API：`API_URL` 去掉末尾 `/` 后自动补 `/chat/completions`；`Authorization: Bearer <API_KEY>`；带 `max_tokens`、`temperature: 0.7`、`stream: false`。
+- 请求统一走 `aiRequestJSON(url, headers, payload)`（3231）：30 秒超时保护 + `GM.xmlHttpRequest` 的 `ontimeout`/`onerror`，`settled` 标记保证 Promise 只 settle 一次；非 2xx 会尽量解析 `error.message`。
+- `AI_SP` 是一段长度 **5380** 的编码串（XOR + deflate 压缩的系统提示词）。历史事故：复制时丢失 2 个字符导致内置 AI 全部「请求超时」。**不要格式化、换行、截断 `AI_SP`**，也不要用会改写长字符串的自动格式化工具。改动前后用长度校验（见第 10 节）。
 
-### 8.3 自定义 AI
+### 8.4 内容提取与 summarizeTopic
 
-- 任意 OpenAI 兼容 API。
-- `GM.xmlHttpRequest` 发起跨域请求。
-- `API_URL` 不需要 `/chat/completions` 后缀，脚本自动补全。
-- 配置通过 `GM_getValue` / `GM_setValue` 持久化。
+- `buildTopicContent(ctx, onProgress)`（3186）：`ctx.fetchAllTopicPosts` 拉全量帖子 → 跳过已删除/无作者帖子 → `htmlToText`（图片降级为 `[图片]`）→ 单条截断 1000 字 → 评论总长上限 150000 字 → 拼成「标题 / 【主贴内容】 / 【评论区内容】」。
+- `summarizeTopic(content, config)`（3270）：纯异步，只返回总结字符串，不写 DOM、不碰全局文本，方便调用方用 `runToken` 判断过期。
+- `getModalContent(overlay)`（3140）：全量抓取失败时的降级，从当前弹窗 DOM 读标题/主贴/已加载评论。
 
-### 8.4 内容提取
+### 8.5 后台静默生成状态机（v1.6.11）
 
-- `ctx.fetchAllTopicPosts()` 全量抓取主楼 + 评论。
-- 评论作为整体交给 AI，不逐条总结。
-- 结果使用 markdown-it 渲染。
+`initAISummary` 为每个弹窗创建独立闭包状态：
+
+| 变量 | 含义 |
+|---|---|
+| `state` | `'idle' \| 'loading' \| 'done' \| 'error'` |
+| `summaryText` | 当前弹窗缓存的总结原文（复制用） |
+| `hasUnread` | 后台完成/失败后用户还没看过 |
+| `stageText` | loading 时底栏按钮文案：`获取评论…` / `抓取 x/y…` / `总结中…` |
+| `runToken` | 请求序号，忽略过期回调 |
+| `cancelTypeWriter` | 当前打字机动画的取消函数 |
+| `toastTimer` / `toastHideTimer` | 轻提示胶囊定时器 |
+
+底栏按钮 `.ldp-f-aisummary` 点击分发：
+
+- `idle` → `startSummarize({ openPanel: false })`：**不弹 `.ldp-ai-overlay`**，正文保持可读。
+- `loading` → 面板隐藏则 `showPanel()`，已显示则 `hidePanel()`（收起不中断请求）。
+- `done` / `error` → `showPanel()`，直接展示缓存或错误。
+
+按钮 UI（`updateButtonUI`）：
+
+- `is-loading`：14px 旋转圆环 + `stageText`，`title = AI 正在后台总结，点击可查看进度`。
+- `is-done`：sparkles 图标 + `查看总结` + 未读时绿点 `.ldp-ai-dot`。
+- `is-error`：sparkles 图标 + `总结失败` + 未读时红点。
+- `idle`：恢复初始 HTML。
+- 同时把 `aiClose.title` 在 loading 时改为「收起到后台（继续生成）」，否则「关闭」。
+
+`startSummarize` 流程：
+
+1. `state === 'loading'` 直接 return；`myToken = ++runToken`；取消旧打字机动画；`state='loading'`、`hasUnread=false`、`summaryText=''`。
+2. `hideToast()`、`updateButtonUI()`、`renderLoadingInPanel('正在获取全部评论...')`。
+3. 仅当 `options.openPanel === true`（面板内「重新总结」）才 `showPanel()`。
+4. `buildTopicContent` 进度回调更新 `stageText` / 按钮 / 面板 loading 文案；回调用 `myToken !== runToken || !overlay.isConnected` 守卫。
+5. 空内容 → error 态。
+6. `summarizeTopic(content, config)` 成功且 token 未过期：
+   - `state='done'`、`summaryText=summary`、`aiTitleEl` 写入 Token 统计。
+   - 面板隐藏：直接 `aiContent.innerHTML = aiMarkdown.render(summary)`，`hasUnread=true`，按钮变「查看总结 + 绿点」，弹 toast「AI 总结已完成 · 点击查看」。
+   - 面板打开：`hasUnread=false`，`cancelTypeWriter = aiTypeWriter(aiContent, summary, 30, 5)`。
+7. 失败且 token 未过期：`state='error'`、`aiShowError(aiContent, …)`；面板隐藏时 `hasUnread=true` 并弹错误 toast。
+
+轻提示胶囊 `.ldp-ai-toast`（位于 `.ldp-modal` 内、`.ldp-slider` 之后）：
+
+- CSS：`position:absolute; right:24px; bottom:64px; z-index:15`，`.ldp-ai-toast[hidden]{display:none}`，`.show` 时淡入。
+- 仅当面板隐藏且 `overlay.isConnected` 时显示；4 秒后自动淡出（`hideToast` 先移除 `.show`，220ms 后置 `hidden`）；`mouseenter` 暂停计时，`mouseleave` 1.8 秒后淡出；点击胶囊 `hideToast()` + `showPanel()`。
+- 文案：`AI 总结已完成 · 点击查看` / `AI 总结失败 · 点击查看`。
+
+清理：`initAISummary` 末尾把 `cleanup()` 挂到 `overlay.ldpAiCleanup`；`openModal` 的 `close()` 会调用它：`runToken++`、清两个 toast 定时器、取消打字机、移除 `.show`。这样关闭弹窗或切换帖子后，迟到的请求回调不会写 UI 或弹提示。
+
+### 8.6 AI 面板样式要点（v1.6.12）
+
+- `.ldp-ai-footer` 内「总结风格：」标签、`select`、「重新总结」、「复制」全部 `height:30px; min-height:0; margin:0; box-sizing:border-box; line-height:1`，显式覆盖 Discourse 全局表单样式。
+- `select` 用 `appearance:none` + 内嵌 SVG 细箭头（`right 8px center`，`padding:0 26px 0 10px`）；按钮降噪为 1px 细边框 + 语义变量，悬停加深边框。
+- 字体大小设置（12–24px 滑块）写入 `--ldp-font-size`，阅读正文与 AI 总结共用（`.ldp-modal{font-size:var(--ldp-font-size,16px)}`）。
+
+### 8.7 AI 设置弹窗（3565）
+
+- 配置管理：`#ldp-ai-config-select` + 新建 / 删除。
+- 字体大小：`#ldp-ai-font-size` 滑块（即时生效并保存 `LDP_FONT_SIZE`）。
+- API URL（无需 `/chat/completions` 后缀）、API Key（留空用内置 AI；显示为 ●，聚焦时清空并在 blur 恢复）、模型、最大 Token 数、总结提示词 textarea。
+- 预设提示词下拉：占位「自定义提示词」+ 10 个模板；选择模板只填充 textarea，点「保存」才写配置。
+- 保存 / 关闭 / 点遮罩关闭；Esc 独立监听 `document` 关闭设置弹窗。
 
 ---
 
-## 9. 测试与验证
+## 9. z-index 与层级
 
-### 9.1 最低要求
+| 层 | z-index |
+|---|---:|
+| 阅读弹窗 `.ldp-overlay` | `2147483000` |
+| AI 设置弹窗 `.ldp-ai-set-overlay` | `2147483500` |
+| 原生名片 cloak（`body.ldp-open .card-cloak.--visible`） | `2147483510` |
+| 原生名片（`body.ldp-open #user-card` / `.user-card` / `.fk-d-menu[data-identifier="usercard"]` 等） | `2147483520` |
+| 图片灯箱 `.ldp-lightbox` | `2147483600` |
+
+`.ldp-modal` 内部相对层级：`.ldp-ai-toast` 15、`.ldp-slider` 8、`.ldp-loadmask` 5、`.ldp-ai-overlay` 20（`position:absolute; inset:0`）。
+
+名片 CSS 覆盖的 selector：
+
+- `body.ldp-open #d-menu-portals:has([data-identifier="usercard"])`
+- `body.ldp-open .fk-d-menu[data-identifier="usercard"]`
+- `body.ldp-open .fk-d-menu-modal[data-identifier="usercard"]`
+- `body.ldp-open #user-card`
+- `body.ldp-open .user-card`
+
+`#user-card` / `.user-card` 宽泛规则只改 z-index；页面内隐藏的 `#user-card` 占位节点高度为 0，不会被误显示。
+
+---
+
+## 10. 测试与验证
+
+### 10.1 最低要求
 
 每次修改主文件后至少执行：
 
 ```powershell
+cd "D:\APP\LinuxDo增强阅读+AI总结"
 node --check "LinuxDo 增强阅读集成AI.user.js"
 ```
 
-### 9.2 外部模拟测试
-
-测试文件不在仓库内，当前位于：
-
-```text
-D:\APP\Codex Desktop\TG帖子总结\ldp-preview\
-```
-
-核心文件：
-
-| 文件 | 作用 |
-|---|---|
-| `usercard-harness.cjs` | 生成模拟 Discourse 页面 |
-| `usercard-harness.html` | 注入真实用户脚本 + mock native card |
-| `debug-full.cjs` | 真实 Discourse Meta 端到端打开阅读器并点头像 |
-| `debug-interactions.cjs` | Esc / 外部点击 / 滚动 / 名片链接 |
-| `debug-propagation.cjs` | 各宿主的事件冒泡行为 |
-| `debug-switch.cjs` | 直接切换不同用户名片 |
-| `debug-prevent.cjs` | 复现 defaultPrevented 导致名片不打开 |
-
-模拟测试命令：
+`AI_SP` 长度校验（当前应为 `5380`）：
 
 ```powershell
-node "ldp-preview\usercard-harness.cjs"
+node -e "const s=require('fs').readFileSync('LinuxDo 增强阅读集成AI.user.js','utf8'); const m=s.match(/const AI_SP = '([^']+)'/); console.log(m[1].length)"
+```
+
+当前基线：`node --check` 通过、`@version 1.6.13`、`AI_SP` 5380、总行数 3764。
+
+### 10.2 外部模拟测试（不在仓库内）
+
+目录：`D:\APP\Codex Desktop\TG帖子总结\ldp-preview\`
+
+| 文件 | 作用 | 最近结果（v1.6.13） |
+|---|---|---|
+| `usercard-harness.cjs` | 生成 `usercard-harness.html`：注入真实用户脚本 + mock 原生名片卡 | 生成成功 |
+| `usercard-harness.html` | 阅读弹窗 + 原生名片全套模拟回归 | **15 PASS / 0 FAIL** |
+| `ai-bg-harness.html` | AI 总结后台静默生成、按钮状态、toast、缓存、模板回显、底栏对齐（43 项断言，内联 GM_* stub，通过 `file://` 加载主脚本） | **43 PASS / 0 FAIL** |
+| `ai-bg-preview.cjs` | 抽取主脚本 `<style>` 生成 `ai-bg-light.html` / `ai-bg-dark.html`（含模拟 Discourse 表单样式干扰） | 生成成功 |
+| `ai-preview.cjs` | 生成 `ai-light.html` / `ai-dark.html`（AI 面板旧预览） | — |
+| `make-preview.cjs` | 生成阅读器 `light.html` / `dark.html` 预览 | — |
+| `debug-full.cjs` | 真实 Discourse Meta 端到端打开阅读器并点头像 | 需 Playwright + 代理 |
+| `debug-interactions.cjs` | Esc / 外部点击 / 滚动 / 名片链接 | 同上 |
+| `debug-propagation.cjs` | 各宿主的事件冒泡行为 | 同上 |
+| `debug-switch.cjs` | 直接切换不同用户名片 | 同上 |
+| `debug-prevent.cjs` | 复现 `defaultPrevented` 导致名片不打开 | 同上 |
+| `debug-usercard.cjs` | Meta 上原生名片调试 | 同上 |
+
+`usercard-harness` 命令（PowerShell）：
+
+```powershell
+cd "D:\APP\Codex Desktop\TG帖子总结"
+node ldp-preview\usercard-harness.cjs
 & "C:\Users\Administrator\AppData\Local\ms-playwright\chromium_headless_shell-1259\chrome-headless-shell-win64\chrome-headless-shell.exe" `
-  --headless --disable-gpu --no-sandbox --virtual-time-budget=15000 `
+  --headless --disable-gpu --no-sandbox --virtual-time-budget=25000 `
   --dump-dom "file:///D:/APP/Codex%20Desktop/TG%E5%B8%96%E5%AD%90%E6%80%BB%E7%BB%93/ldp-preview/usercard-harness.html"
 ```
 
 从 `<pre id="results">` 读取 `PASS` / `FAIL`。
 
-当前模拟覆盖：
+`ai-bg-harness` 命令（需要 `--allow-file-access-from-files`，因为 `ai-bg-harness.html` 用 `<script src="file:///D:/APP/LinuxDo...user.js">` 加载主脚本）：
 
-- 头像链接结构
-- 原生名片打开
-- `body.ldp-open`
-- 名片 z-index
-- Esc 只关名片
-- 滚动只关名片
-- 遮罩点击只关名片
-- 名片链接新标签页
-- 私信按钮关闭阅读器
-- 代理清理
-- Ctrl+点击不拦截
-- 原生名片不可用时兜底打开主页
-
-### 9.3 真实 Discourse 测试
-
-LinuxDo 的 `/n/-/` 嵌套 API 不在 Discourse Meta 提供，测试时需要 Playwright `page.route()` 伪造：
-
-```text
-**/n/-/<topicId>.json*
+```powershell
+& "C:\Users\Administrator\AppData\Local\ms-playwright\chromium_headless_shell-1259\chrome-headless-shell-win64\chrome-headless-shell.exe" `
+  --headless --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=25000 `
+  --dump-dom "file:///D:/APP/Codex%20Desktop/TG%E5%B8%96%E5%AD%90%E6%80%BB%E7%BB%93/ldp-preview/ai-bg-harness.html"
 ```
 
-返回结构：
+输出里以 `PASS |` / `FAIL |` 开头的行即结果。
+
+`usercard-harness` 当前覆盖：头像链接结构、data-user-card、点击打开名片、`body.ldp-open`、名片 z-index、Esc 只关名片、滚动只关名片、遮罩点击只关名片、名片链接新标签页、名片链接保留阅读器、私信关闭阅读器、关闭后无代理残留、无原生名片残留、Ctrl+点击不拦截、兜底打开主页、无页面错误。
+
+`ai-bg-harness` 当前覆盖：点击底栏不弹面板、loading 态与文案、后台完成 done 态、未读圆点、面板保持隐藏、终稿直出、toast 出现/文案、点击展开面板与清理圆点、关闭按钮、缓存秒开不重复请求、重新总结才再请求、收起面板仍能完成、失败态与后台失败胶囊、默认回显「主贴+评论总结」、旧版默认提示词兼容、预设模板保存后回显、自定义提示词显示/移除自定义项、设置内模板下拉同步、底栏控件高度 30px 且垂直中心对齐（注入 `select{height:32px}` / `button{margin-bottom:4px}` 干扰后仍通过）、清理后过期回调不写 UI。
+
+### 10.3 真实 Discourse 测试
+
+LinuxDo 的 `/n/-/` 嵌套 API 不在 Discourse Meta 提供，测试时用 Playwright `page.route()` 伪造 `**/n/-/<topicId>.json*`，返回：
 
 ```json
 {
   "roots": [],
-  "op_post": { ... },
+  "op_post": { "...": "..." },
   "topic": { "id": 1, "title": "...", "posts_count": 1 },
   "has_more_roots": false,
   "page": 0
 }
 ```
 
-Playwright 使用 Codex 运行时依赖：
+Playwright 来自 Codex 运行时：
 
 ```text
 C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1213-1200-0_26.1213.1200.0_x64__3k8sg7r9htsxt\dependencies\node\node_modules\playwright
 ```
 
-本机代理：
+浏览器：`C:/Users/Administrator/.agent-browser/browsers/chrome-152.0.7977.64/chrome.exe`  
+本机代理：`http://127.0.0.1:7890`
 
-```text
-http://127.0.0.1:7890
-```
-
-### 9.4 LinuxDo 自动化限制
+### 10.4 LinuxDo 自动化限制
 
 - `https://linux.do` 在 headless Chrome 下会触发 Cloudflare 真人验证。
-- 带 Chrome 登录 profile 也可能仍被 challenge。
 - 自动化失败不代表脚本失败。
 - 最终发布前建议在真实登录态浏览器手动回归。
 
-### 9.5 手动验收清单
+### 10.5 手动验收清单
 
 1. 更新脚本后刷新 LinuxDo。
-2. 点击主楼头像、评论头像、楼中楼头像、Boost 头像。
-3. 名片应出现在头像附近，层级高于阅读弹窗。
-4. 名片中的状态、徽章、作品集等 LinuxDo 插件内容应完整。
-5. `Esc` 一次只关名片，再次才关阅读弹窗。
-6. 点击遮罩、滚动阅读区应只关名片。
-7. 点击名片内用户名/大头像/徽章，应新标签页打开。
-8. 切换点击另一个头像，应直接切换到新用户名片。
-9. 关闭阅读弹窗后：
-   - 无 `.ldp-uc-proxy` 残留。
-   - 无 `body.ldp-open` 残留。
-10. 深浅主题下名片与阅读弹窗均正常。
+2. 点击主楼 / 评论 / 楼中楼 / Boost 头像：名片出现在头像旁，层级高于阅读弹窗；名片中的状态、徽章、作品集等插件内容完整。
+3. `Esc` 一次只关名片；再次按：若 AI 面板开着只收面板；再按才关阅读弹窗。
+4. 点击遮罩、滚动阅读区只关名片。
+5. 点击名片内用户名/大头像/徽章：新标签页打开；点私信/聊天：收起阅读弹窗。
+6. 切换点击另一个头像直接切到新名片；关闭阅读弹窗后无 `.ldp-uc-proxy`、无 `body.ldp-open` 残留。
+7. Boost 输入框：输入文字按 Enter 直接发送；输入法组字时按 Enter 不误发送；回复框 Enter 仍换行。
+8. AI 总结：首次点击底栏「AI总结」不弹遮罩；按钮依次显示抓取进度 / 总结中；后台完成后显示「查看总结 + 绿点」并浮出 4 秒胶囊；点胶囊或按钮秒开缓存；收起再开不再请求；只有「重新总结」重新请求。
+9. AI 底栏：「总结风格：」、下拉框、重新总结、复制在真实 Discourse 主题下高低齐平（30px）、亮/暗模式对比度正常；默认回显「主贴+评论总结」，切换模板后新开帖子仍准确回显，手写自定义提示词后显示「自定义提示词」。
+10. 生成中关闭弹窗或切换帖子：不再出现过期提示胶囊，不影响新帖子的总结状态。
 
 ---
 
-## 10. Git 工作流
+## 11. Git 工作流
 
 `AGENTS.md` 要求：
 
@@ -505,112 +591,70 @@ git push
 2. 推送失败必须如实报告，不得假装成功。
 3. 所有回复使用简体中文。
 
-提交信息风格沿用仓库现有：
+提交信息风格沿用仓库现有：`功能: ...`、`修复: ...`、`UI: ...`、`文档: ...`。
 
-- `功能: ...`
-- `修复: ...`
-- `UI: ...`
+当前状态：`main` 与 `origin/main` 均指向 `1e60f7b`，工作区干净。
 
 ---
 
-## 11. 最近提交
+## 12. 最近提交
 
-| 提交 | 内容 |
-|---|---|
-| `46b7734` | 移除油猴沙箱 `view: window`；多容器探测；名片层级；代理竞态修复；`v1.6.10` |
-| `3216e9e` | 移除代理锚点提前 `preventDefault()`；`v1.6.9` |
-| `c7eb26d` | 首次接入原生名片代理桥接；`v1.6.8` |
-| `55be49b` | 头像直接新标签页打开主页；`v1.6.7` |
-| `8b0d02f` | UI：收窄楼层胶囊并右移 |
-| `dc84289` | UI：楼层胶囊改为竖向长条 |
-
----
-
-## 12. 已知风险与待办
-
-### 12.1 README 过期
-
-`README.md` 仍写 `v1.6.6`，文件说明和更新日志没有包含：
-
-- 头像主页链接
-- 原生用户名片
-- `v1.6.7` ~ `v1.6.10`
-
-如果用户要求文档同步，优先更新 README 的文件说明、技术细节和更新日志。
-
-### 12.2 LinuxDo 原生名片 DOM 可能随插件变化
-
-当前 `getUserCardEl()` 匹配：
-
-```js
-'.fk-d-menu[data-identifier="usercard"], ' +
-'.fk-d-menu-modal[data-identifier="usercard"], ' +
-'#user-card.show'
-```
-
-如果 LinuxDo 升级 Discourse 或换用新 float-kit 结构：
-
-- 先检查真实 DOM。
-- 优先新增 selector，不要删旧 selector。
-- 保持 `rect.width > 0 && rect.height > 0` 的可见性判断。
-
-### 12.3 兜底新标签页可能被浏览器拦截
-
-三个容器都失败时使用 `window.open`。若浏览器把该调用视为非用户手势，可能被弹窗拦截。当前调用在 click 事件内，通常允许。
-
-### 12.4 模拟测试无法完全模拟 Tampermonkey
-
-模拟测试运行在页面主世界，不是 TM 沙箱。`view: window` 异常通过 `new Proxy(window)` 复现，但其他沙箱差异仍需真实油猴验证。
-
-### 12.5 AI_SP 长字符串脆弱
-
-任何自动格式化、复制、IDE 换行都可能破坏。改动前后用长度校验：
-
-```powershell
-node -e "const s=require('fs').readFileSync('LinuxDo 增强阅读集成AI.user.js','utf8'); const m=s.match(/const AI_SP = '([^']+)'/); console.log(m[1].length)"
-```
-
-当前长度约 `5380`，不要接受明显变化。
-
-### 12.6 两个 `.txt` 不是构建产物
-
-主文件更新不会同步 `.txt`。不要在未确认时批量替换 `.txt`。
-
-### 12.7 没有仓库内测试
-
-当前测试脚本在外部工作区，未提交到仓库。若长期维护，建议后续把稳定的名片测试搬进仓库 `tests/`，但要先和用户确认。
+| 提交 | 日期 | 内容 |
+|---|---|---|
+| `1e60f7b` | 2026-12-19 | 修复: Boost 输入框支持按 Enter 发送；`v1.6.13` |
+| `2ae57b6` | 2026-12-16 | 修复: 对齐 AI 总结底栏控件并修复总结风格下拉框回显问题；`v1.6.12` |
+| `95a212d` | 2026-12-16 | 功能: AI 总结支持后台静默生成、底栏状态指示与结果缓存；`v1.6.11` |
+| `732ad4b` | 2026-12-15 | 文档: README 同步至 v1.6.10，补全原生名片与新版安装指南 |
+| `2904203` | 2026-12-15 | 文档: 新增 Agent 交接文档 |
+| `46b7734` | 2026-12-15 | 移除油猴沙箱 `view: window`；多容器探测；名片层级；代理竞态修复；`v1.6.10` |
+| `3216e9e` | 2026-12-15 | 修复: 头像点击无法唤起原生名片；`v1.6.9` |
+| `c7eb26d` | 2026-12-15 | 功能: 点击用户头像弹出原生名片卡并支持打开主页；`v1.6.8` |
+| `55be49b` | 2026-12-14 | 功能: 支持点击用户头像在新标签页打开主页；`v1.6.7` |
+| `8b0d02f` | 2026-12-11 | UI: 收窄楼层胶囊并右移，避免遮挡楼层号 |
+| `dc84289` | 2026-12-11 | UI: 楼层胶囊改为竖向长条，调整轨道上下留白 |
+| `98b8fa9` | 2026-12-11 | UI: 弹窗阅读器升级为现代极简风格，统一线框图标与竖排楼层胶囊 |
 
 ---
 
-## 13. 下一位 Agent 快速开始
+## 13. 已知风险与待办
 
-建议顺序：
+1. **README 过期**：更新日志停在 `v1.6.10`，缺 `v1.6.11`（后台静默生成 / 底栏状态 / 胶囊 / 缓存）、`v1.6.12`（底栏对齐 / 模板回显）、`v1.6.13`（Boost Enter）；「仓库结构」里主脚本版本号也还写 `v1.6.10`。若用户要求同步文档，优先补这三条并更新版本号。
+2. **LinuxDo 原生名片 DOM 可能随插件变化**：`getUserCardEl()` 当前匹配 `.fk-d-menu[data-identifier="usercard"], .fk-d-menu-modal[data-identifier="usercard"], #user-card.show`，并要求可见且 `rect.width > 0 && rect.height > 0`。升级后先检查真实 DOM，优先新增 selector、不要删旧 selector。
+3. **兜底 `window.open` 可能被浏览器拦截**：仅在三个宿主都未接管时触发，调用发生在 click 流程内，通常允许；若浏览器判定非用户手势会被拦截。
+4. **模拟测试无法完全模拟 Tampermonkey**：`ai-bg-harness` 与 `usercard-harness` 运行在页面主世界；`view: window` 沙箱异常只在真机稳定复现。
+5. **`AI_SP` 长字符串脆弱**：改动前后用第 10.1 节命令校验长度（5380），不接受明显变化。
+6. **两个 `.txt` 不是构建产物**：主文件更新不会同步它们，不要在未确认时批量替换。
+7. **没有仓库内测试**：测试脚本在外部 `ldp-preview` 目录，未提交到仓库；长期维护可考虑搬入仓库 `tests/`，但需先与用户确认。
+8. **`.zcode/plans/...` 计划稿已过时**：仅历史记录，内容与当前实现（后台状态机、模板匹配等）不一致，不要按它修改代码。
+9. **真实 LinuxDo 手动验收仍必要**：Discourse 表单样式、名片 DOM、Cloudflare 验证等只能部分模拟。
 
-1. 阅读 `AGENTS.md`、本文件、主文件头部。
-2. 确认 `git status -sb` 和最新提交。
-3. 搜索关键函数，不要依赖固定行号。
-4. 修改前先跑 `node --check`。
-5. 涉及头像/名片时，先读第 6 节，确认：
-   - 无 `view: window`
-   - 无提前 `preventDefault`
-   - 代理引用比对仍存在
-   - z-index 层级未破坏
-6. 跑外部模拟测试。
-7. 尽量在真实 Discourse 做端到端验证。
-8. 在真实 LinuxDo 登录态手动验收。
-9. 更新版本号。
+---
+
+## 14. 下一位 Agent 快速开始
+
+1. 阅读 `AGENTS.md`、本文件、主文件头部与第 9 节。
+2. 确认 `git status -sb` 与最新提交（当前应为 `1e60f7b`、`main` 与 `origin/main` 同步）。
+3. 用函数名 / 注释锚点搜索，不依赖固定行号。
+4. 修改前先跑 `node --check`，记录 `AI_SP` 长度。
+5. 涉及头像/名片时回看第 6 节：无 `view: window`、无提前 `preventDefault`、代理引用比对、z-index 未破坏。
+6. 涉及 AI 时回看第 8 节：状态机四态、`runToken` 与 `overlay.isConnected` 守卫、`cleanup`、模板匹配 `normalizePromptText` / `matchPromptTemplateTitle`、底栏 30px 对齐。
+7. 跑外部模拟测试（`usercard-harness` 15 项 + `ai-bg-harness` 43 项），并尽量在真实 Discourse 做端到端验证。
+8. 在真实 LinuxDo 登录态手动验收关键交互（名片、Esc 层级、Boost Enter、AI 后台生成与模板回显）。
+9. 更新 `@version`。
 10. 按 `AGENTS.md` 提交并推送，如实报告结果。
+11. 回复用户时附上本次改完文件的绝对路径（用户偏好）。
 
 ---
 
-## 14. 不要做
+## 15. 不要做
 
 - 不要把 `view` 设为沙箱 `window`。
 - 不要在代理点击前 `preventDefault()`。
 - 不要给头像链接加会绕过 `bindActions` 的结构性改动。
 - 不要改 `.ldp-author` / `.ldp-user` / `.ldp-post-head` 的类名或层级；回复框和 AI 作者提取依赖它们。
-- 不要格式化 `AI_SP`。
+- 不要格式化 `AI_SP` 或让自动格式化工具重排长字符串。
 - 不要用自动更新把 `.txt` 覆盖成主文件。
-- 不要在没有真实 LinuxDo 回归的情况下宣称“已完全修复”。
+- 不要在 AI 底栏改动中删除 30px 高度 / `margin:0` / `box-sizing` 等显式重置，否则会被 Discourse 全局表单样式顶歪。
+- 不要恢复「点击 AI 总结立即弹出全屏面板」或 `--当前提示词--` 静态占位。
+- 不要在没有真实 LinuxDo 回归的情况下宣称「已完全修复」。
 - 不要只改 README 版本号而不更新对应功能说明。
-
