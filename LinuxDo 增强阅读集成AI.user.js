@@ -949,6 +949,7 @@
     const img = lb.querySelector('.ldp-lb-stage img');
     img.src = src;
     const close = () => { lb.remove(); document.removeEventListener('keydown', onKey); };
+    lb.ldpClose = close;
     function onKey(e) { if (e.key === 'Escape') close(); }
     lb.querySelector('.ldp-lb-x').addEventListener('click', close);
     img.addEventListener('click', (e) => { e.stopPropagation(); close(); });
@@ -997,11 +998,14 @@
 
   /* ============ 4. 已读追踪器 ============ */
   function createReadTracker(topicId, scrollRoot) {
+    const MAX_TICK_DELTA = 5000;
     const dwell = new Map();
     const reported = new Map();
     const visible = new Set();
     let lastTick = Date.now();
     let tickTimer = null, flushTimer = null;
+    let flushing = false;
+    let pendingFlush = false;
 
     const io = new IntersectionObserver((entries) => {
       entries.forEach((en) => {
@@ -1012,11 +1016,16 @@
       });
     }, { root: scrollRoot, threshold: [0, 0.5, 1] });
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') lastTick = Date.now();
+    };
+
     const tick = () => {
       const now = Date.now();
-      const delta = now - lastTick;
+      const rawDelta = now - lastTick;
       lastTick = now;
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && rawDelta > 0) {
+        const delta = Math.min(rawDelta, MAX_TICK_DELTA);
         visible.forEach((pn) => dwell.set(pn, (dwell.get(pn) || 0) + delta));
       }
     };
@@ -1027,6 +1036,7 @@
     };
 
     const flush = async () => {
+      if (flushing) { pendingFlush = true; return; }
       const params = { topic_id: topicId };
       let total = 0, any = false;
       dwell.forEach((ms, pn) => {
@@ -1040,6 +1050,7 @@
       });
       if (!any) return;
       params.topic_time = total;
+      flushing = true;
       try {
         await apiSend(`${BASE}/topics/timings`, 'POST', params, { 'X-SILENCE-LOGGER': 'true' });
         Object.keys(params).forEach((k) => {
@@ -1051,6 +1062,12 @@
           const m = k.match(/^timings\[(\d+)\]$/);
           if (m) reported.set(+m[1], (reported.get(+m[1]) || 0) - params[k]);
         });
+      } finally {
+        flushing = false;
+        if (pendingFlush) {
+          pendingFlush = false;
+          flush();
+        }
       }
     };
 
@@ -1058,12 +1075,14 @@
       observe(node) { if (node) io.observe(node); },
       start() {
         lastTick = Date.now();
+        document.addEventListener('visibilitychange', onVisibilityChange);
         tickTimer = setInterval(tick, 1000);
         flushTimer = setInterval(flush, FLUSH_INTERVAL);
       },
       stop() {
         clearInterval(tickTimer);
         clearInterval(flushTimer);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
         io.disconnect();
         tick();
         flush();
@@ -1377,15 +1396,21 @@
   }
 
   function bindPasteEvent(textarea) {
+    let uploadingCount = 0;
+    let uploadSeq = 0;
     textarea.addEventListener('paste', async (e) => {
-      const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+      const cb = e.clipboardData || (e.originalEvent && e.originalEvent.clipboardData);
+      if (!cb || !cb.items) return;
+      const items = cb.items;
       for (const item of items) {
         if (item.type.indexOf('image') !== -1) {
           e.preventDefault();
           const file = item.getAsFile();
           if (!file) continue;
-          const placeholder = `[正在上传图片 ${file.name} ...]`;
+          const seq = ++uploadSeq;
+          const placeholder = `[正在上传图片 ${file.name} #${seq} ...]`;
           insertAtCursor(textarea, placeholder);
+          uploadingCount++;
           textarea.classList.add('uploading');
           try {
             const res = await uploadImage(file);
@@ -1398,7 +1423,8 @@
           } catch (err) {
             textarea.value = textarea.value.replace(placeholder, `[图片上传失败: ${err.message}]`);
           } finally {
-            textarea.classList.remove('uploading');
+            uploadingCount = Math.max(0, uploadingCount - 1);
+            if (uploadingCount === 0) textarea.classList.remove('uploading');
           }
         }
       }
@@ -2164,6 +2190,7 @@
     }
 
     const abortController = new AbortController();
+    const observers = [];
     const overlay = document.createElement('div');
     overlay.className = 'ldp-overlay';
     overlay.innerHTML = `
@@ -2288,6 +2315,13 @@
     const close = () => {
       closeUserCard();
       abortController.abort(); // 取消所有进行中的请求
+      observers.forEach((io) => { try { io.disconnect(); } catch (e) { } });
+      observers.length = 0;
+      // 关闭阅读弹窗时同步清理灯箱
+      document.querySelectorAll('.ldp-lightbox').forEach((lb) => {
+        if (typeof lb.ldpClose === 'function') lb.ldpClose();
+        else lb.remove();
+      });
       tracker.stop();
       floorNavigator.destroy();
       if (overlay.ldpAiCleanup) overlay.ldpAiCleanup();
@@ -2710,6 +2744,7 @@
                 { root: body, rootMargin: '300px' }
             );
             sentinelDownIO.observe(downSentinel);
+            observers.push(sentinelDownIO);
           }
 
           if (!topReached) {
@@ -2718,6 +2753,7 @@
                 { root: body, rootMargin: '600px' }
             );
             sentinelUpIO.observe(upSentinel);
+            observers.push(sentinelUpIO);
           }
 
           body.addEventListener('scroll', () => {
@@ -2856,6 +2892,7 @@
                 { root: body, rootMargin: '300px' }
             );
             sentinelDownIO.observe(downSentinel);
+            observers.push(sentinelDownIO);
 
             // scroll 事件兜底
             body.addEventListener('scroll', () => {
@@ -2980,6 +3017,7 @@
 
   /* ============ 15. 拦截标题/通知点击 ============ */
   document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const a = e.target.closest('a.title, a.raw-topic-link, a.search-link, a.search-result-topic, a[href*="/t/"]');
     if (!a || a.classList.contains('ldp-link-open') || a.classList.contains('ldp-f-open')) return;
 
@@ -3287,21 +3325,40 @@
   }
 
   // --- 统一 AI 请求：30 秒超时，Promise 必然 settle ---
-  function aiRequestJSON(url, headers, payload) {
+  function aiRequestJSON(url, headers, payload, signal) {
     return new Promise(function (resolve, reject) {
+      if (signal && signal.aborted) {
+        var abortErr = new Error('请求已取消');
+        abortErr.name = 'AbortError';
+        reject(abortErr);
+        return;
+      }
       let settled = false;
+      let req = null;
+      const abortReq = function () {
+        if (!req || typeof req.abort !== 'function') return;
+        try { req.abort(); } catch (e) { }
+      };
+      const onAbort = function () {
+        abortReq();
+        var err = new Error('请求已取消');
+        err.name = 'AbortError';
+        finish(reject, err);
+      };
       const timer = setTimeout(function () {
         if (settled) return;
-        settled = true;
-        reject(new Error('请求超时，请检查API URL、API Key和网络连接'));
+        abortReq();
+        finish(reject, new Error('请求超时，请检查API URL、API Key和网络连接'));
       }, 30000);
       const finish = function (fn, value) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (signal) signal.removeEventListener('abort', onAbort);
         fn(value);
       };
-      GM.xmlHttpRequest({
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      req = GM.xmlHttpRequest({
         method: 'POST',
         url: url,
         headers: headers,
@@ -3326,7 +3383,7 @@
   }
 
   // --- 核心：调用 AI 总结（纯异步，只返回总结文本，不写 DOM） ---
-  async function summarizeTopic(content, config) {
+  async function summarizeTopic(content, config, signal) {
     if (shouldUseBuiltinAI(config)) {
       const systemPrompt = await decodeAIPrompt();
       const message = '<final_system_prompt>' + config.PROMPT + '</final_system_prompt><target_content>' + content + '</target_content>';
@@ -3338,7 +3395,7 @@
           { role: 'user', content: message }
         ],
         temperature: 0.7
-      });
+      }, signal);
       return (data && data.choices && data.choices[0] && data.choices[0].message &&
           data.choices[0].message.content) || JSON.stringify(data, null, 2);
     }
@@ -3357,7 +3414,7 @@
       max_tokens: config.MAX_TOKENS,
       temperature: 0.7,
       stream: false
-    });
+    }, signal);
     if (!data2 || !data2.choices || !data2.choices[0] || !data2.choices[0].message) {
       throw new Error('API 返回格式异常：' + JSON.stringify(data2, null, 2));
     }
@@ -3424,6 +3481,7 @@
     var cancelTypeWriter = null; // 取消进行中的打字机动画
     var toastTimer = 0;          // 轻提示自动淡出定时器
     var toastHideTimer = 0;      // 淡出后再置 hidden
+    var aiAbortController = null; // 当前 AI 请求的中止控制器
 
     function updateButtonUI() {
       btn.classList.remove('is-loading', 'is-done', 'is-error');
@@ -3491,6 +3549,18 @@
     async function startSummarize(options) {
       if (state === 'loading') return;
       var myToken = ++runToken;
+      if (aiAbortController) {
+        try { aiAbortController.abort(); } catch (e) { }
+        aiAbortController = null;
+      }
+      var aiSignal = null;
+      try {
+        aiAbortController = new AbortController();
+        aiSignal = aiAbortController.signal;
+      } catch (e) {
+        aiAbortController = null;
+        aiSignal = null;
+      }
       if (cancelTypeWriter) { cancelTypeWriter(); cancelTypeWriter = null; }
       state = 'loading';
       hasUnread = false;
@@ -3515,6 +3585,7 @@
           content = getModalContent(overlay);
         }
       } catch (e) {
+        if ((e && e.name === 'AbortError') || myToken !== runToken || !overlay.isConnected) return;
         console.warn('[LDP AI] 全量抓取评论失败，回退为当前已加载内容：', e);
         content = getModalContent(overlay);
       }
@@ -3537,7 +3608,7 @@
       renderLoadingInPanel('正在生成总结...');
 
       try {
-        var summary = await summarizeTopic(content, config);
+        var summary = await summarizeTopic(content, config, aiSignal);
         if (myToken !== runToken || !overlay.isConnected) return;
         state = 'done';
         summaryText = summary;
@@ -3557,6 +3628,7 @@
           cancelTypeWriter = aiTypeWriter(aiContent, summary, 30, 5);
         }
       } catch (error) {
+        if (error && error.name === 'AbortError') return;
         if (myToken !== runToken || !overlay.isConnected) return;
         state = 'error';
         stageText = '总结失败';
@@ -3571,6 +3643,10 @@
     // 弹窗关闭时终止动画与定时器，避免过期回调污染新弹窗
     function cleanup() {
       runToken++;
+      if (aiAbortController) {
+        try { aiAbortController.abort(); } catch (e) { }
+        aiAbortController = null;
+      }
       clearTimeout(toastTimer);
       clearTimeout(toastHideTimer);
       toastTimer = 0;

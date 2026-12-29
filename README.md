@@ -121,7 +121,8 @@
 ├── AI网页内容总结.txt                # AI 网页内容总结独立版历史源码（v2.9）
 ├── README.md                         # 项目说明文档
 ├── AGENTS.md                         # 自动化代理提交规范
-└── AGENT_HANDOFF.md                  # 架构与开发交接文档
+├── AGENT_HANDOFF.md                  # 架构与开发交接文档
+└── .gitignore                        # 忽略本地临时目录（`.zcode/`）
 ```
 
 ## 技术架构与权限
@@ -157,6 +158,11 @@
 - 修复：消除 AI 面板 XSS 与设置弹窗键盘监听器泄漏，完善请求中止、名片交互及正文防裁切
 - 修复：隐藏阅读弹窗内容区横向滚动条
 - 功能：回复框支持 `Ctrl/Cmd + Enter` 快捷发送
+
+### 未发布修复（main 分支积累，版本号仍为 v1.6.20）
+
+- 安全与稳定性修复（6 项）：全局标题点击拦截放行 Ctrl/Cmd/Shift/Alt 与中键点击，交回浏览器原生新标签页打开；AI 请求真正中止底层 `GM.xmlHttpRequest` 并静默忽略 `AbortError`；`IntersectionObserver` 与灯箱随弹窗关闭统一销毁；已读追踪钳制切后台/休眠 `delta` 并为 `flush()` 加并发锁；`bindPasteEvent` 用引用计数管理 `.uploading` 且占位符带序号防冲突；灯箱挂载 `ldpClose` 便于外部清理
+- 仓库卫生：新增 `.gitignore` 忽略 `.zcode/`，并将 `.zcode/` 从 Git 索引移除
 
 ### v1.6.13
 
