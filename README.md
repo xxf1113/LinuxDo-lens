@@ -116,7 +116,7 @@
 
 ```
 .
-├── LinuxDo 增强阅读集成AI.user.js   # 主油猴脚本（v1.6.30，增强阅读 + AI 总结集成版，推荐安装）
+├── LinuxDo 增强阅读集成AI.user.js   # 主油猴脚本（v1.6.40，增强阅读 + AI 总结集成版，推荐安装）
 ├── LinuxDo 增强阅读.txt              # 增强阅读独立版历史源码（v1.4.0，不含 AI）
 ├── AI网页内容总结.txt                # AI 网页内容总结独立版历史源码（v2.9）
 ├── README.md                         # 项目说明文档
@@ -151,6 +151,14 @@
 | `@match https://linux.do/*` | 仅在 LINUX DO 站点生效 |
 
 ## 更新日志
+
+### v1.6.40
+
+- 本次发布为性能优化（无 UI 与交互变化，`@version` 升至 `1.6.40`）
+- 楼层导航器：移除 `getRenderedFloors()` 全量遍历与 `O(N²)` 去重，`updateThumbPosition` 改为单次 `querySelector` 探测；`currentFloorAt()` 改为单遍扫描 `.ldp-post-head`（`bestTop`/`bestFloor` + `firstTop`/`firstFloor` 兜底），去掉 `Array.from/map/sort`；`MutationObserver` 仅在元素节点增删时才触发重算
+- 打字机渲染：`aiTypeWriter` 新增 `RENDER_INTERVAL = 50ms` 节流，只在首帧 / 末尾 / 间距到点时才做 `aiMarkdown.render`，并保留 Emoji 代理对边界保护
+- 全量抓帖：`fetchAllTopicPosts` 改为预切批次 + 最多 3 个并发 worker 共享 `nextIdx`/`done`，每批请求前检查 `signal.aborted`，按 `post_number` 升序返回
+- 渲染路径：`renderPost` 去掉双倍 HTML 解析/序列化，正文直写 `.ldp-content` 后再就地补全外链 `target`/`rel`；`renderNestedTree` 改用 `DocumentFragment` 一次批量插入；`renderMath` 仅在 `rawCooked` 含 `math` 时才调用
 
 ### v1.6.30
 
