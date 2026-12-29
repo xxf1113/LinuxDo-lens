@@ -1,11 +1,11 @@
 # LinuxDo 增强阅读 + AI 总结 — Agent 交接文档
 
 > 更新时间：2026-12-29  
-> 交接版本：`v1.6.40`（文件 4117 行，约 186 KB）  
+> 交接版本：`v1.6.50`（文件 4147 行，约 187 KB）  
 > 仓库：`D:\APP\LinuxDo增强阅读+AI总结`  
 > 远程：`https://github.com/xxf1113/LinuxDo-lens.git`  
 > 分支：`main`（本地与 `origin/main` 一致）  
-> 当前提交：见 `git log -1`；最新发布为 tag `v1.6.40` + GitHub Release（`v1.6.30` 之后的 6 项性能优化已随本次发布归档）
+> 当前提交：见 `git log -1`；最新发布为 tag `v1.6.50` + GitHub Release（`v1.6.40` 之后的弹窗动画改动已随本次发布归档）
 
 
 ---
@@ -33,7 +33,7 @@
 | `LinuxDo 增强阅读集成AI.user.js` | 生产主文件，增强阅读 + AI 总结 | 当前唯一需要维护的功能文件 |
 | `LinuxDo 增强阅读.txt` | 增强阅读独立版历史参考源码 | 不是构建产物，不会自动同步主文件 |
 | `AI网页内容总结.txt` | AI 总结独立版历史参考源码 | 同上 |
-| `README.md` | 用户说明、功能表、技术架构、更新日志 | 已同步至 `v1.6.40`（更新日志含 `v1.6.11`～`v1.6.40`，仓库结构主脚本版本号已更新） |
+| `README.md` | 用户说明、功能表、技术架构、更新日志 | 已同步至 `v1.6.50`（更新日志含 `v1.6.11`～`v1.6.50`，仓库结构主脚本版本号已更新） |
 | `AGENTS.md` | Agent 工作规则 | 每次改文件后自动 `git add` / `commit` / `push`；提交信息简体中文；推送失败必须如实报告 |
 | `AGENT_HANDOFF.md` | 本文档 | 架构与开发交接 |
 | `.zcode/plans/plan-sess_10e81cc9-...md` | 早期「AI 总结全量抓取评论方案」计划稿 | **已从 Git 索引移除并加入 `.gitignore`**（保留本地文件），仅作历史记录，勿当规范 |
@@ -75,7 +75,7 @@ https://raw.githubusercontent.com/xxf1113/LinuxDo-lens/main/LinuxDo%20%E5%A2%9E%
 1. **增强阅读模块**（约 18–2966 行）：样式、弹窗 UI、数据加载、渲染、交互、已读追踪、用户名片桥接、楼层导航。
 2. **AI 总结模块**（约 2967–3763 行）：配置与模板、内容提取、API 调用、Markdown 渲染、状态机与设置面板，通过 `window.__LDP_AI__.initAISummary(overlay, ctx)` 接入阅读弹窗。
 
-### 4.1 模块索引（v1.6.40 行号）
+### 4.1 模块索引（v1.6.50 行号）
 
 | 行号 | 模块 | 说明 |
 |---|---|---|
@@ -487,13 +487,13 @@ node --check "LinuxDo 增强阅读集成AI.user.js"
 node -e "const s=require('fs').readFileSync('LinuxDo 增强阅读集成AI.user.js','utf8'); const m=s.match(/const AI_SP = '([^']+)'/); console.log(m[1].length)"
 ```
 
-当前基线：`node --check` 通过、`@version 1.6.40`、`AI_SP` 5380、总行数 4117。
+当前基线：`node --check` 通过、`@version 1.6.50`、`AI_SP` 5380、总行数 4147。
 
 ### 10.2 外部模拟测试（不在仓库内）
 
 目录：`D:\APP\Codex Desktop\TG帖子总结\ldp-preview\`
 
-| 文件 | 作用 | 最近结果（v1.6.40） |
+| 文件 | 作用 | 最近结果（v1.6.50） |
 |---|---|---|
 | `usercard-harness.cjs` | 生成 `usercard-harness.html`：注入真实用户脚本 + mock 原生名片卡 | 生成成功 |
 | `usercard-harness.html` | 阅读弹窗 + 原生名片全套模拟回归 | **15 PASS / 0 FAIL** |
@@ -603,6 +603,8 @@ git push
 
 | 提交 | 日期 | 内容 |
 |---|---|---|
+| `v1.6.50` | 2026-12-29 | 发布版本：版本号升至 `1.6.50`，新增阅读弹窗打开 / 关闭微缩放淡入淡出动画与 `close(options)` 防重入，README / 交接文档同步，GitHub Release 附带 `.user.js` 安装包 |
+| `e0dec5c` | 2026-12-29 | UI: 阅读弹窗加入微缩放淡入淡出动画，关闭防重入并支持平滑退场 |
 | `v1.6.40` | 2026-12-29 | 发布版本：版本号升至 `1.6.40`，汇总 6 项性能优化（楼层导航遍历与观察器过滤、打字机渲染节流、全量抓帖有界并发、正文解析去重、树渲染 Fragment、按需 KaTeX），README / 交接文档同步，GitHub Release 附带 `.user.js` 安装包 |
 | `f3ca429` | 2026-12-29 | 优化: 楼层导航遍历与观察器过滤、打字机渲染节流、帖子抓取有界并发、正文解析去重、树渲染 Fragment、按需 KaTeX |
 | `v1.6.30` | 2026-12-29 | 发布版本：版本号升至 `1.6.30`，汇总 `v1.6.20` 之后 `main` 上的全部修复，README / 交接文档同步，GitHub Release 附带 `.user.js` 安装包 |

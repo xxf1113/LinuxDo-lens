@@ -116,7 +116,7 @@
 
 ```
 .
-├── LinuxDo 增强阅读集成AI.user.js   # 主油猴脚本（v1.6.40，增强阅读 + AI 总结集成版，推荐安装）
+├── LinuxDo 增强阅读集成AI.user.js   # 主油猴脚本（v1.6.50，增强阅读 + AI 总结集成版，推荐安装）
 ├── LinuxDo 增强阅读.txt              # 增强阅读独立版历史源码（v1.4.0，不含 AI）
 ├── AI网页内容总结.txt                # AI 网页内容总结独立版历史源码（v2.9）
 ├── README.md                         # 项目说明文档
@@ -151,6 +151,15 @@
 | `@match https://linux.do/*` | 仅在 LINUX DO 站点生效 |
 
 ## 更新日志
+
+### v1.6.50
+
+- 本次发布新增阅读弹窗打开 / 关闭动画（`@version` 升至 `1.6.50`，仅动画 `opacity` 与 `transform`，不触碰 `backdrop-filter`）
+- 入场：遮罩 `.ldp-overlay` 0.16s 淡入，弹窗 `.ldp-modal` 以 `translateY(10px) scale(.985)` 微缩放上浮到原位，缓动 `cubic-bezier(.16,1,.3,1)`，时长 0.18s
+- 退场：关闭时先移除 `is-open` 并加 `is-closing`，遮罩 0.13s 淡出、弹窗下沉 6px 并轻微缩小，140ms 后移除节点
+- 连续切换帖子时旧弹窗立即移除（不播放退场），新弹窗直接进入展开态，避免过渡叠加
+- 无障碍：`prefers-reduced-motion: reduce` 下禁用过渡与位移，直接显示 / 移除
+- `close(options)` 新增防重入保护（`closed` 标记），避免重复触发清理与计时器；关闭按钮改为 `() => close()`，避免把事件对象当作选项传入
 
 ### v1.6.40
 
