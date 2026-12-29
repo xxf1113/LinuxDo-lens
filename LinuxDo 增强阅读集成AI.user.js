@@ -2716,6 +2716,7 @@
               }
 
               const posts = await fetchPosts(batch);
+              if (isStale()) return;
               posts.forEach(p => {
                 if (p.post_number === 1 || loadedPostIds.has(p.id)) return;
                 loadedPostIds.add(p.id);
@@ -2758,6 +2759,7 @@
               }
 
               const posts = await fetchPosts(batch);
+              if (isStale()) return;
 
               // 按 stream 顺序处理帖子（不要反转）
               // streamFull 中的顺序：[id1, id2, id3...] 对应楼层号顺序
@@ -2780,6 +2782,7 @@
                 attachPost(p, tempCtx);
               });
               reflowPending(tempCtx);
+              ctx.pending = tempCtx.pending;
 
               commentsEl.prepend(fragment);
 
@@ -2994,6 +2997,7 @@
                   if (newRoots.length > 0) {
                     // 追加新数据到索引
                     indexTree(newRoots);
+                    indexPostsByNumber(newRoots, ctx);
 
                     // 追加到内存树
                     nestedTreeRoots = nestedTreeRoots.concat(newRoots);
@@ -3031,8 +3035,9 @@
         }
 
       } else if (nestedResponse.flat_topic) {
-        // 服务器返回扁平流（私有话题等）
-        alert('此话题不支持树形视图，请刷新页面使用标准视图');
+        // 服务器返回扁平流（私有话题等）：移除骨架屏并给出原帖直达入口
+        if (maskEl) maskEl.remove();
+        body.innerHTML = `<div class="ldp-error">此话题暂不支持树形阅读视图，<a href="${esc(`${BASE}/t/${topicId}`)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">点击在新标签页打开原帖</a></div>`;
         return;
       } else {
         throw new Error('服务器返回数据格式异常');
@@ -3355,7 +3360,13 @@
     if (!html) return '';
     var tmp = document.createElement('div');
     tmp.innerHTML = html;
+    // 移除灯箱的尺寸信息，避免混入正文文本
+    tmp.querySelectorAll('a.lightbox .meta').forEach(function (m) { m.remove(); });
     tmp.querySelectorAll('img').forEach(function (img) {
+      if (img.classList.contains('emoji')) {
+        img.replaceWith(img.getAttribute('alt') || '');
+        return;
+      }
       img.replaceWith('[图片]');
     });
     return (tmp.innerText || tmp.textContent || '').trim();
@@ -3363,6 +3374,7 @@
 
   // --- 通过 API 全量抓取话题帖子（主贴 + 全部评论），构建总结用内容 ---
   var MAX_COMMENT_CHARS = 1000;   // 单条评论截断上限
+  var MAX_MAIN_CHARS = 20000;     // 主贴截断上限
   var MAX_COMMENTS_TOTAL = 150000; // 评论区总字符上限（防止超出模型上下文）
 
   async function buildTopicContent(ctx, onProgress) {
@@ -3380,11 +3392,11 @@
 
       var text = htmlToText(post.cooked);
       if (!text) return;
-      if (text.length > MAX_COMMENT_CHARS) text = text.slice(0, MAX_COMMENT_CHARS) + '…';
-
       if (post.post_number === 1) {
+        if (text.length > MAX_MAIN_CHARS) text = text.slice(0, MAX_MAIN_CHARS) + '…';
         mainContent = text;
       } else {
+        if (text.length > MAX_COMMENT_CHARS) text = text.slice(0, MAX_COMMENT_CHARS) + '…';
         var line = '#' + post.post_number + ' @' + post.username + '：' + text;
         if (totalLength + line.length > MAX_COMMENTS_TOTAL) {
           skippedCount++;
