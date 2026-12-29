@@ -482,9 +482,10 @@
       padding:10px 24px;background:var(--secondary,#fff);
       border-top:1px solid color-mix(in srgb,var(--primary) 8%,transparent);}
     .ldp-ai-qa-bar[hidden]{display:none;}
-    .ldp-ai-qa-input{flex:1;min-width:0;height:32px;box-sizing:border-box;
-      padding:0 12px;border-radius:8px;font-family:inherit;
-      font-size:13px;line-height:30px;
+    .ldp-ai-qa-input{flex:1;min-width:0;margin:0 !important;min-height:0;
+      height:32px;box-sizing:border-box;padding:0 12px;line-height:30px;
+      appearance:none;-webkit-appearance:none;border-radius:8px;font-family:inherit;
+      font-size:13px;
       border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
       background:var(--secondary,#fff);color:var(--primary,#222);outline:none;
       transition:border-color .15s,box-shadow .15s;}
@@ -492,18 +493,19 @@
     .ldp-ai-qa-input:focus{border-color:var(--tertiary,#1677ff);
       box-shadow:0 0 0 2px rgba(22,119,255,.1);}
     .ldp-ai-qa-input:disabled{opacity:.6;cursor:default;}
-    .ldp-ai-qa-send{flex:none;height:32px;padding:0 14px;margin:0;
-      box-sizing:border-box;border-radius:8px;cursor:pointer;
-      font-family:inherit;font-size:12.5px;line-height:1;
-      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
-      background:var(--tertiary,#1677ff);color:#fff;border-color:var(--tertiary,#1677ff);
+    .ldp-ai-qa-send{flex:none;display:inline-flex;align-items:center;justify-content:center;
+      margin:0 !important;min-height:0;height:32px;box-sizing:border-box;
+      padding:0 14px;line-height:1;border-radius:8px;cursor:pointer;
+      font-family:inherit;font-size:12.5px;
+      border:1px solid var(--tertiary,#1677ff);
+      background:var(--tertiary,#1677ff);color:#fff;
       transition:opacity .15s,background .15s;}
     .ldp-ai-qa-send:hover{background:#4096ff;border-color:#4096ff;}
     .ldp-ai-qa-send:disabled{opacity:.45;cursor:default;pointer-events:none;}
     @media (max-width:720px){
       .ldp-ai-qa-bar{padding:9px 14px;gap:6px;}
-      .ldp-ai-qa-input{height:30px;font-size:12.5px;line-height:28px;}
-      .ldp-ai-qa-send{height:30px;padding:0 11px;font-size:12px;}
+      .ldp-ai-qa-input{height:30px;margin:0 !important;font-size:12.5px;line-height:28px;}
+      .ldp-ai-qa-send{height:30px;margin:0 !important;padding:0 11px;font-size:12px;}
       .ldp-ai-qa-item-q{max-width:92%;}
     }
     .ldp-ai-footer{padding:10px 24px;
@@ -524,6 +526,9 @@
     .ldp-ai-footer button:hover{color:var(--primary,#111827);
       background:var(--primary-very-low,#f3f4f6);
       border-color:color-mix(in srgb,var(--primary) 18%,transparent);}
+    .ldp-ai-qa-toggle[hidden]{display:none;}
+    .ldp-ai-qa-toggle.is-active{color:var(--tertiary,#1677ff);border-color:color-mix(in srgb,var(--tertiary,#1677ff) 40%,transparent);background:color-mix(in srgb,var(--tertiary,#1677ff) 8%,transparent);}
+    .ldp-ai-footer button.ldp-ai-qa-toggle.is-active:hover{color:var(--tertiary,#1677ff);border-color:color-mix(in srgb,var(--tertiary,#1677ff) 48%,transparent);background:color-mix(in srgb,var(--tertiary,#1677ff) 12%,transparent);}
     .ldp-ai-footer select{margin:0;padding:0 26px 0 10px;height:30px;min-height:0;
       box-sizing:border-box;
       border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
@@ -2522,6 +2527,10 @@
           <div class="ldp-ai-footer">
             <span class="ldp-ai-prompt-label">总结风格：</span>
             <select class="ldp-ai-prompt-select"></select>
+            <button type="button" class="ldp-ai-qa-toggle" title="基于本帖继续追问" hidden>
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>追问</span>
+            </button>
             <button class="ldp-ai-retry" title="重新总结">
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.5 17.6A9 9 0 1 0 2 11"/></svg>
               <span>重新总结</span>
@@ -3935,6 +3944,7 @@
     var aiSummaryBody = aiOverlay.querySelector('.ldp-ai-summary-body');
     var qaListEl = aiOverlay.querySelector('.ldp-ai-qa-list');
     var qaBarEl = aiOverlay.querySelector('.ldp-ai-qa-bar');
+    var qaToggleBtn = aiOverlay.querySelector('.ldp-ai-qa-toggle');
     var qaInput = aiOverlay.querySelector('.ldp-ai-qa-input');
     var qaSendBtn = aiOverlay.querySelector('.ldp-ai-qa-send');
     var aiClose = aiOverlay.querySelector('.ldp-ai-close');
@@ -4089,6 +4099,7 @@
       cachedContent = '';
       if (qaListEl) { qaListEl.innerHTML = ''; qaListEl.hidden = true; }
       if (qaBarEl) qaBarEl.hidden = true;
+      if (qaToggleBtn) { qaToggleBtn.hidden = true; qaToggleBtn.classList.remove('is-active'); }
       state = 'loading';
       hasUnread = false;
       summaryText = '';
@@ -4155,7 +4166,9 @@
           updateButtonUI();
           cancelTypeWriter = aiTypeWriter(aiSummaryBody, summary, 30, 5);
         }
-        if (qaBarEl) qaBarEl.hidden = false;
+        // 追问输入栏默认折叠：仅露出底栏「追问」切换按钮
+        if (qaBarEl) qaBarEl.hidden = true;
+        if (qaToggleBtn) { qaToggleBtn.hidden = false; qaToggleBtn.classList.remove('is-active'); }
       } catch (error) {
         if (error && error.name === 'AbortError') return;
         if (myToken !== runToken || !overlay.isConnected) return;
@@ -4292,7 +4305,13 @@
     // 重新总结（用户主动发起时才展开面板）
     aiRetry.addEventListener('click', function () { startSummarize({ openPanel: true }); });
 
-    // 追问：点击发送与回车提交
+    // 追问：底栏按钮切换输入栏显隐、点击发送与回车提交
+    if (qaToggleBtn) qaToggleBtn.addEventListener('click', function () {
+      if (!qaBarEl) return;
+      qaBarEl.hidden = !qaBarEl.hidden;
+      qaToggleBtn.classList.toggle('is-active', !qaBarEl.hidden);
+      if (!qaBarEl.hidden) { try { qaInput.focus(); } catch (e) { } }
+    });
     if (qaSendBtn) qaSendBtn.addEventListener('click', function () { sendFollowUp(); });
     if (qaInput) qaInput.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
