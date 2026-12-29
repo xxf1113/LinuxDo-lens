@@ -59,7 +59,7 @@
       color:var(--primary-medium,#4b5563);padding:0;transition:background .15s,color .15s;}
     .ldp-close:hover{background:var(--primary-very-low,#f3f4f6);color:var(--primary,#111827);}
     .ldp-body{flex:1;min-height:0;position:relative;
-      padding:18px 36px 28px;overflow-y:auto;overscroll-behavior:contain;
+      padding:18px 36px 28px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
       scrollbar-width:thin;}
     .ldp-body::-webkit-scrollbar{width:8px;}
     .ldp-body::-webkit-scrollbar-thumb{
