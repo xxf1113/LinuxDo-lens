@@ -213,6 +213,8 @@
     .ldp-time{font-size:12px;opacity:.55;}
     .ldp-floor{font-size:12px;opacity:.5;margin-left:auto;
       padding-left:8px;white-space:nowrap;}
+    .ldp-content{overflow-wrap:anywhere;word-break:break-word;}
+    .ldp-content table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;}
     .ldp-content img{max-width:100%;height:auto;cursor:zoom-in;border-radius:4px;}
     .ldp-content .video-placeholder-container{max-width:100%;overflow:hidden;border-radius:6px;}
     .ldp-content .video-placeholder-container[data-video-src]:not(.ldp-video-ready){
@@ -746,10 +748,12 @@
   const csrfToken = () =>
       (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
 
-  async function fetchJSON(url) {
-    const res = await fetch(url, {
+  async function fetchJSON(url, signal) {
+    const opt = {
       credentials: 'include', headers: { 'Accept': 'application/json' },
-    });
+    };
+    if (signal) opt.signal = signal;
+    const res = await fetch(url, opt);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.json();
   }
@@ -791,10 +795,10 @@
    * @param {number} page - 分页号（0 表示第一页）
    * @returns {Promise<{roots: Array, has_more_roots: boolean, page: number, topic: object, opPost: object}>}
    */
-  async function fetchNestedTree(topicId, page = 0) {
+  async function fetchNestedTree(topicId, page = 0, signal) {
     let url = `${BASE}/n/-/${topicId}.json?sort=old`;
     if (page > 0) url += `&page=${page}`;
-    return await fetchJSON(url);
+    return await fetchJSON(url, signal);
   }
 
   /**
@@ -804,8 +808,8 @@
    * @param {function} [onProgress] - 进度回调 (doneBatches, totalBatches)
    * @returns {Promise<{title: string, posts: Array}>} 按 post_number 升序的全部帖子
    */
-  async function fetchAllTopicPosts(topicId, onProgress) {
-    const meta = await fetchJSON(`${BASE}/t/${topicId}.json`);
+  async function fetchAllTopicPosts(topicId, onProgress, signal) {
+    const meta = await fetchJSON(`${BASE}/t/${topicId}.json`, signal);
     const stream = (meta.post_stream && meta.post_stream.stream) || [];
     const postsById = new Map();
     (meta.post_stream.posts || []).forEach(p => postsById.set(p.id, p));
@@ -813,9 +817,10 @@
     const missing = stream.filter(id => !postsById.has(id));
     const totalBatches = Math.ceil(missing.length / PAGE_SIZE);
     for (let i = 0, done = 0; i < missing.length; i += PAGE_SIZE, done++) {
+      if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
       const batch = missing.slice(i, i + PAGE_SIZE);
       const qs = batch.map(id => `post_ids[]=${id}`).join('&');
-      const res = await fetchJSON(`${BASE}/t/${topicId}/posts.json?${qs}`);
+      const res = await fetchJSON(`${BASE}/t/${topicId}/posts.json?${qs}`, signal);
       (res.post_stream && res.post_stream.posts || []).forEach(p => postsById.set(p.id, p));
       if (onProgress) onProgress(done + 1, totalBatches);
     }
@@ -831,9 +836,9 @@
    * @param {number} postNumber - 帖子楼号
    * @returns {Promise<{children: Array, has_more: boolean, page: number}>}
    */
-  async function fetchNestedChildren(topicId, postNumber, page = 0) {
+  async function fetchNestedChildren(topicId, postNumber, page = 0, signal) {
     const url = `${BASE}/n/-/${topicId}/children/${postNumber}.json?sort=old&page=${page}&depth=1`;
-    return await fetchJSON(url);
+    return await fetchJSON(url, signal);
   }
 
   /**
@@ -841,13 +846,13 @@
    * children API 会同时携带每条直接回复当前可用的下级 children，后续定位时
    * 再沿目标祖先链逐层补全，因此无需一次请求无限深度的整棵树。
    */
-  async function fetchAllNestedChildren(topicId, postNumber) {
+  async function fetchAllNestedChildren(topicId, postNumber, signal) {
     const children = [];
     const seenIds = new Set();
     let page = 0;
 
     for (let guard = 0; guard < 100; guard++) {
-      const response = await fetchNestedChildren(topicId, postNumber, page);
+      const response = await fetchNestedChildren(topicId, postNumber, page, signal);
       const batch = Array.isArray(response.children) ? response.children : [];
       let added = 0;
       batch.forEach((post) => {
@@ -1415,7 +1420,7 @@
     }
 
     try {
-      const children = await fetchAllNestedChildren(ctx.topicId, postNumber);
+      const children = await fetchAllNestedChildren(ctx.topicId, postNumber, ctx.abortSignal);
       const postNode = ctx.nodeMap.get(postNumber)
           || button?.closest('.ldp-post');
       if (!postNode) throw new Error(`父楼层 #${postNumber} 尚未渲染`);
@@ -1457,6 +1462,10 @@
       if (button) button.remove();
       return children;
     } catch (e) {
+      if (e && e.name === 'AbortError') {
+        if (silent) throw e;
+        return [];
+      }
       if (button) {
         button.disabled = false;
         button.textContent = '展示更多回复 ↓';
@@ -1650,7 +1659,7 @@
           const postData = data && data.post ? data.post : data;
           if (postData && postData.cooked) {
             const isTopLevel = postNumber === 1;
-            const newNode = renderPost({
+            const newPost = {
               id: postData.id,
               post_number: postData.post_number,
               username: postData.username || ME_USERNAME,
@@ -1662,7 +1671,8 @@
               actions_summary: [],
               boosts: [],
               can_boost: true,
-            }, !isTopLevel, ctx, isTopLevel ? 0 : 1);
+            };
+            const newNode = renderPost(newPost, !isTopLevel, ctx, isTopLevel ? 0 : 1);
             newNode.classList.add('ldp-flash');
             if (isTopLevel) {
               ctx.commentsEl.prepend(newNode);
@@ -1675,7 +1685,9 @@
                 console.warn('Parent post has no .ldp-children container');
               }
             }
-            ctx.nodeMap.set(postData.post_number, newNode);
+            ctx.nodeMap.set(newPost.post_number, newNode);
+            if (ctx.postMap) ctx.postMap.set(newPost.post_number, newPost);
+            if (newPost.id) idToPost.set(newPost.id, newPost);
             ctx.tracker.observe(newNode);
             ctx.totalComments = (ctx.totalComments || 0) + 1;
             updateCommentsHeader(ctx);
@@ -1808,11 +1820,11 @@
         ?? availableNumbers[availableNumbers.length - 1];
   }
 
-  async function fetchPostForLocate(topicId, postNumber, ctx) {
+  async function fetchPostForLocate(topicId, postNumber, ctx, signal) {
     const cached = ctx.postMap?.get(postNumber);
     if (cached) return cached;
 
-    const data = await fetchJSON(`${BASE}/t/${topicId}.json?post_number=${postNumber}`);
+    const data = await fetchJSON(`${BASE}/t/${topicId}.json?post_number=${postNumber}`, signal);
     const posts = data.post_stream?.posts || [];
     posts.forEach((post) => {
       if (ctx.postMap) ctx.postMap.set(post.post_number, post);
@@ -1847,7 +1859,7 @@
   }
 
   async function expandTargetAncestorChain(targetPostNumber, ctx) {
-    const targetPost = await fetchPostForLocate(ctx.topicId, targetPostNumber, ctx);
+    const targetPost = await fetchPostForLocate(ctx.topicId, targetPostNumber, ctx, ctx.abortSignal);
     if (!targetPost) throw new Error(`未找到目标楼层 #${targetPostNumber}`);
 
     const chain = [targetPost];
@@ -1859,7 +1871,7 @@
       if (seen.has(parentNumber)) throw new Error('楼中楼祖先链存在循环引用');
       seen.add(parentNumber);
 
-      const parent = await fetchPostForLocate(ctx.topicId, parentNumber, ctx);
+      const parent = await fetchPostForLocate(ctx.topicId, parentNumber, ctx, ctx.abortSignal);
       if (!parent) throw new Error(`未找到父楼层 #${parentNumber}`);
       chain.unshift(parent);
       current = parent;
@@ -1891,6 +1903,7 @@
     try {
       targetNode = await expandTargetAncestorChain(targetPostNumber, ctx) || targetNode;
     } catch (error) {
+      if (error && error.name === 'AbortError') throw error;
       // 嵌套接口不可用时保留 1.3.0 原有的扁平定位作为降级路径。
       locateError = error;
       targetNode = ctx.nodeMap.get(targetPostNumber)
@@ -2234,6 +2247,7 @@
     document.body.appendChild(overlay);
     CURRENT_OVERLAY = overlay;
     document.body.classList.add('ldp-open');
+    const isStale = () => abortController.signal.aborted || CURRENT_OVERLAY !== overlay;
 
     const modal = overlay.querySelector('.ldp-modal');
     const body = overlay.querySelector('.ldp-body');
@@ -2263,11 +2277,12 @@
       scrollRoot: body,
       nodeMap: new Map(),
       postMap: new Map(),
+      abortSignal: abortController.signal,
       tracker,
       totalComments: 0,
       footerReplyCountEl: fReplyCountEl,
       // 供 AI 总结全量抓取帖子（主贴 + 全部评论）
-      fetchAllTopicPosts: (onProgress) => fetchAllTopicPosts(topicId, onProgress),
+      fetchAllTopicPosts: (onProgress) => fetchAllTopicPosts(topicId, onProgress, abortController.signal),
     };
 
     const close = () => {
@@ -2279,6 +2294,7 @@
       overlay.remove();
       if (CURRENT_OVERLAY === overlay) CURRENT_OVERLAY = null;
       document.removeEventListener('keydown', onEsc, true);
+      window.removeEventListener('resize', onResize);
       if (!document.querySelector('.ldp-overlay')) {
         document.body.classList.remove('ldp-open');
       }
@@ -2286,12 +2302,13 @@
     function onEsc(e) {
       if (e.key !== 'Escape') return;
       if (document.querySelector('.ldp-lightbox, .ldp-ai-set-overlay')) return;
-      if (isUserCardOpen() || ucLastTriggerEl) {
+      if (isUserCardOpen()) {
         e.preventDefault();
         e.stopPropagation();
         closeUserCard();
         return;
       }
+      if (ucLastTriggerEl) cleanupUserCardProxy();
       const aiPanel = overlay.querySelector('.ldp-ai-overlay');
       if (aiPanel && !aiPanel.hidden) {
         e.preventDefault();
@@ -2312,8 +2329,12 @@
       }
       close();
     });
+    function onResize() {
+      if (isUserCardOpen()) closeUserCard();
+    }
+    window.addEventListener('resize', onResize, { passive: true });
     body.addEventListener('scroll', () => {
-      if (isUserCardOpen() || ucLastTriggerEl) closeUserCard();
+      if (isUserCardOpen()) closeUserCard();
     }, { passive: true });
     document.addEventListener('keydown', onEsc, true);
     overlay.ldpClose = close;
@@ -2359,7 +2380,9 @@
               'Discourse-Track-View': 'true',
               'Discourse-Track-View-Topic-Id': String(topicId),
             },
+            signal: abortController.signal,
           });
+          if (isStale()) return;
           if (metaRes.ok) {
             const metaData = await metaRes.json();
             cachedTopicDetail = metaData;
@@ -2371,6 +2394,7 @@
             }
           }
         } catch (e) {
+          if (e && e.name === 'AbortError') return;
           // 获取已读进度失败，忽略并从头加载
         }
       }
@@ -2388,9 +2412,12 @@
               'Accept': 'application/json',
               'X-Requested-With': 'XMLHttpRequest',
             },
+            signal: abortController.signal,
           });
+          if (isStale()) return;
           if (!anchorRes.ok) throw new Error('HTTP ' + anchorRes.status);
           const anchorData = await anchorRes.json();
+          if (isStale()) return;
 
           const requestedTarget = resolvedTarget;
           resolvedTarget = resolveTargetPostNumber(
@@ -2425,14 +2452,17 @@
                   credentials: 'include',
                   cache: 'no-store',
                   headers: { 'Accept': 'application/json' },
+                  signal: abortController.signal,
                 });
 
                 if (topicDetailRes.ok) {
                   const topicDetail = await topicDetailRes.json();
+                  if (isStale()) return;
                   cachedTopicDetail = topicDetail;
                   opPost = topicDetail.post_stream.posts.find(p => p.post_number === 1);
                 }
               } catch (e) {
+                if (e && e.name === 'AbortError') return;
                 console.error('加载楼主帖子失败:', e);
               }
             }
@@ -2454,6 +2484,7 @@
             };
           }
 
+          if (isStale()) return;
           ctx.op = opPost.username;
           ctx.totalComments = anchorData.posts_count - 1;
           floorNavigator.setTotal(
@@ -2558,12 +2589,13 @@
 
           // 展开完整祖先链，等待滚动稳定后再高亮目标；失败时函数内部降级为扁平定位。
           await locatePost(resolvedTarget, ctx);
+          if (isStale()) return;
 
           // ====== 添加双向加载逻辑 ======
           async function fetchPosts(postIds) {
             if (!postIds || !postIds.length) return [];
             const qs = postIds.map(id => `post_ids[]=${id}`).join('&');
-            const res = await fetchJSON(`${BASE}/t/${topicId}/posts.json?${qs}`);
+            const res = await fetchJSON(`${BASE}/t/${topicId}/posts.json?${qs}`, abortController.signal);
             return res.post_stream.posts || [];
           }
 
@@ -2592,6 +2624,7 @@
 
               if (bottomReached) showBottomTip();
             } catch (e) {
+              if (e && e.name === 'AbortError') return;
               console.error('向下加载失败:', e);
             } finally {
               loadingDown = false;
@@ -2662,6 +2695,7 @@
                 commentsEl.before(tip);
               }
             } catch (e) {
+              if (e && e.name === 'AbortError') return;
               console.error('向上加载失败:', e);
             } finally {
               loadingUp = false;
@@ -2699,6 +2733,7 @@
           showBottomTip();
 
         } catch (e) {
+          if (e && e.name === 'AbortError') return;
           alert('加载失败：' + e.message);
         }
 
@@ -2707,7 +2742,8 @@
       }
 
       // 正常浏览：加载嵌套树 API
-      const nestedResponse = await fetchNestedTree(topicId, 0);
+      const nestedResponse = await fetchNestedTree(topicId, 0, abortController.signal);
+      if (isStale()) return;
 
       // 检查服务器返回的是嵌套树还是扁平流（私有话题等）
       if (nestedResponse.roots && nestedResponse.roots.length >= 0) {
@@ -2838,8 +2874,9 @@
               loadDownTip.classList.add('show');
               try {
                 const nextPage = nestedRootsPage + 1;
-                const response = await fetchNestedTree(topicId, nextPage);
+                const response = await fetchNestedTree(topicId, nextPage, abortController.signal);
 
+                if (isStale()) return;
                 if (response.roots && response.roots.length > 0) {
                   // 去重：过滤已存在的帖子
                   const existingIds = new Set(nestedTreeRoots.map(r => r.id));
@@ -2869,6 +2906,7 @@
                   showBottomTip();
                 }
               } catch (e) {
+                if (e && e.name === 'AbortError') return;
                 console.error('加载更多评论失败:', e);
               } finally {
                 isLoadingMore = false;
@@ -2911,7 +2949,7 @@
     const cardEl = getUserCardEl();
     if (!cardEl || !cardEl.contains(e.target)) return;
 
-    const composeBtn = e.target.closest('.compose-pm, .chat-direct-message-btn');
+    const composeBtn = e.target.closest('.compose-pm, .chat-direct-message-btn, .user-card-chat-btn');
     if (composeBtn) {
       const overlayToClose = CURRENT_OVERLAY;
       setTimeout(() => {
@@ -2979,6 +3017,16 @@
 (function () {
   'use strict';
 
+  // --- HTML 转义（用于 AI 总结内的错误提示、表单回填等拼接场景） ---
+  function aiEsc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   // --- 预设提示词模板 ---
   const PROMPT_TEMPLATES = [
     { title: '主贴+评论总结', content: '请总结以下帖子内容，分两部分输出：\n\n### 主贴要点\n- 概括楼主的主要观点、问题或信息\n\n### 评论综合\n- 将所有评论作为一个整体综合分析，提炼共同观点、不同立场、讨论焦点和有价值的补充信息\n- 不要逐条总结评论，也不要罗列楼层号\n\n要求准确、有条理，使用markdown格式。' },
@@ -3002,7 +3050,7 @@
     API_KEY: '',
     MAX_TOKENS: 5000,
     PROMPT: PROMPT_TEMPLATES[0].content,
-    MODEL: 'deepseek-v4-flash'
+    MODEL: 'deepseek-chat'
   };
 
   // --- 提示词 ↔ 模板名匹配 ---
@@ -3116,8 +3164,8 @@
 
   // --- Markdown 渲染器 ---
   const aiMarkdown = window.markdownit ? window.markdownit({
-    html: true, linkify: true, typographer: true, breaks: true
-  }) : { render: (t) => t };
+    html: false, linkify: true, typographer: true, breaks: true
+  }) : { render: (t) => aiEsc(t).replace(/\n/g, '<br>') };
 
   function aiTypeWriter(element, text, speed, step) {
     if (speed === undefined) speed = 30;
@@ -3144,7 +3192,7 @@
   }
 
   function aiShowError(container, error) {
-    container.innerHTML = '<div class="ldp-ai-error"><strong>错误：</strong> ' + error + '</div>';
+    container.innerHTML = '<div class="ldp-ai-error"><strong>错误：</strong> ' + aiEsc(error) + '</div>';
   }
 
   // --- 提取弹窗内帖子内容（主贴 + 评论区整合） ---
@@ -3575,7 +3623,10 @@
     // --- 设置弹窗 ---
     function showSettingsDialog() {
       var existing = document.querySelector('.ldp-ai-set-overlay');
-      if (existing) existing.remove();
+      if (existing) {
+        if (typeof existing._ldpClose === 'function') existing._ldpClose();
+        else existing.remove();
+      }
 
       var config = aiLoadConfig();
       var allConfigs = aiGetAllConfigs();
@@ -3585,7 +3636,7 @@
       setOverlay.className = 'ldp-ai-set-overlay';
 
       var configOptions = configNames.map(function (name) {
-        return '<option value="' + name + '"' + (name === config.CURRENT_CONFIG_NAME ? ' selected' : '') + '>' + name + '</option>';
+        return '<option value="' + aiEsc(name) + '"' + (name === config.CURRENT_CONFIG_NAME ? ' selected' : '') + '>' + aiEsc(name) + '</option>';
       }).join('');
 
       setOverlay.innerHTML =
@@ -3608,23 +3659,23 @@
           '</div>' +
           '<div class="ldp-ai-set-group">' +
             '<label>API URL <span style="font-size:12px;opacity:.6;">（不用写 /chat/completions 后缀）</span></label>' +
-            '<input type="text" id="ldp-ai-api-url" value="' + (config.API_URL || '') + '" placeholder="例如: https://api.deepai.com">' +
+            '<input type="text" id="ldp-ai-api-url" placeholder="例如: https://api.deepai.com">' +
           '</div>' +
           '<div class="ldp-ai-set-group">' +
             '<label>API Key <span style="font-size:12px;opacity:.6;">（留空则使用内置 AI）</span></label>' +
-            '<input type="text" id="ldp-ai-api-key" value="' + (config.API_KEY ? '●'.repeat(16) : '') + '" placeholder="留空使用内置 AI" data-real-value="' + (config.API_KEY || '') + '">' +
+            '<input type="text" id="ldp-ai-api-key" placeholder="留空使用内置 AI">' +
           '</div>' +
           '<div class="ldp-ai-set-group">' +
             '<label>模型</label>' +
-            '<input type="text" id="ldp-ai-model" value="' + (config.MODEL || '') + '" placeholder="例如: deepseek-chat">' +
+            '<input type="text" id="ldp-ai-model" placeholder="例如: deepseek-chat">' +
           '</div>' +
           '<div class="ldp-ai-set-group">' +
             '<label>最大 Token 数</label>' +
-            '<input type="number" id="ldp-ai-max-tokens" value="' + (config.MAX_TOKENS || 5000) + '" min="100" max="128000">' +
+            '<input type="number" id="ldp-ai-max-tokens" min="100" max="128000">' +
           '</div>' +
           '<div class="ldp-ai-set-group">' +
             '<label>总结提示词</label>' +
-            '<textarea id="ldp-ai-prompt" placeholder="输入总结提示词...">' + (config.PROMPT || '') + '</textarea>' +
+            '<textarea id="ldp-ai-prompt" placeholder="输入总结提示词..."></textarea>' +
           '</div>' +
           '<div class="ldp-ai-set-group">' +
             '<label>预设提示词</label>' +
@@ -3653,8 +3704,8 @@
       var fontSizeInput = setOverlay.querySelector('#ldp-ai-font-size');
       var fontSizeValue = setOverlay.querySelector('.ldp-ai-font-value');
 
-      // 设置内预设模板下拉框按当前提示词回显
-      templateSelect.value = matchPromptTemplateTitle(config.PROMPT) || '';
+      populateForm(config);
+      // 表单已由 populateForm(config) 通过 DOM 属性回填，这里仅监听预设模板切换
 
       // 字体大小：即时生效并单独保存（显示偏好，不随配置切换变化）
       fontSizeInput.addEventListener('input', function () {
@@ -3702,7 +3753,7 @@
         aiSaveConfigAs(newName, collectConfig());
         aiApplyConfig(newName);
         syncPromptSelect();
-        setOverlay.remove();
+        closeDialog();
         showSettingsDialog();
       });
 
@@ -3713,7 +3764,7 @@
         if (!confirm('确定要删除配置"' + name + '"吗？')) return;
         aiDeleteConfig(name);
         syncPromptSelect();
-        setOverlay.remove();
+        closeDialog();
         showSettingsDialog();
       });
 
@@ -3749,22 +3800,24 @@
       saveBtn.addEventListener('click', function () {
         aiSaveConfig(collectConfig());
         syncPromptSelect();
-        setOverlay.remove();
+        closeDialog();
       });
 
       // 关闭（点击遮罩或按钮）
-      cancelBtn.addEventListener('click', function () { setOverlay.remove(); });
-      setOverlay.addEventListener('click', function (e) {
-        if (e.target === setOverlay) setOverlay.remove();
-      });
-
-      // ESC 关闭
       var escHandler = function (e) {
         if (e.key === 'Escape') {
-          setOverlay.remove();
-          document.removeEventListener('keydown', escHandler);
+          closeDialog();
         }
       };
+      function closeDialog() {
+        document.removeEventListener('keydown', escHandler);
+        setOverlay.remove();
+      }
+      setOverlay._ldpClose = closeDialog;
+      cancelBtn.addEventListener('click', closeDialog);
+      setOverlay.addEventListener('click', function (e) {
+        if (e.target === setOverlay) closeDialog();
+      });
       document.addEventListener('keydown', escHandler);
     }
   }
