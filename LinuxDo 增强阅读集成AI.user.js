@@ -2444,7 +2444,7 @@
       if (aiPanel && !aiPanel.hidden) {
         e.preventDefault();
         e.stopPropagation();
-        aiPanel.hidden = true;
+        if (typeof overlay.ldpAiHidePanel === 'function') overlay.ldpAiHidePanel(); else aiPanel.hidden = true;
         return;
       }
       close();
@@ -3806,6 +3806,7 @@
       }
     }
     overlay.ldpAiCleanup = cleanup;
+    overlay.ldpAiHidePanel = hidePanel;
 
     // AI总结按钮：idle 后台静默生成 / loading 切换进度面板 / done 直接展示缓存
     btn.addEventListener('click', function () {
@@ -3964,6 +3965,8 @@
         setOverlay.querySelector('#ldp-ai-api-url').value = cfg.API_URL || '';
         apiKeyInput.value = cfg.API_KEY ? '●'.repeat(16) : '';
         apiKeyInput.dataset.realValue = cfg.API_KEY || '';
+        delete apiKeyInput.dataset.prevValue;
+        delete apiKeyInput.dataset.dirty;
         setOverlay.querySelector('#ldp-ai-model').value = cfg.MODEL || '';
         setOverlay.querySelector('#ldp-ai-max-tokens').value = cfg.MAX_TOKENS || 5000;
         setOverlay.querySelector('#ldp-ai-prompt').value = cfg.PROMPT || '';
@@ -3982,9 +3985,11 @@
 
       // 新建配置
       newBtn.addEventListener('click', function () {
-        var newName = prompt('请输入新配置名称：', '新配置');
-        if (!newName) return;
-        if (allConfigs[newName]) { alert('配置名已存在'); return; }
+        var rawName = prompt('请输入新配置名称：', '新配置');
+        if (rawName === null) return;
+        var newName = rawName.trim();
+        if (!newName) { alert('配置名称不能为空'); return; }
+        if (Object.prototype.hasOwnProperty.call(allConfigs, newName)) { alert('配置名已存在'); return; }
         aiSaveConfigAs(newName, collectConfig());
         aiApplyConfig(newName);
         syncPromptSelect();
