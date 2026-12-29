@@ -1011,10 +1011,12 @@
       entries.forEach((en) => {
         const pn = +en.target.dataset.postNumber;
         if (!pn) return;
-        if (en.isIntersecting && en.intersectionRatio >= 0.5) visible.add(pn);
+        const rootH = en.rootBounds ? en.rootBounds.height : scrollRoot.clientHeight;
+        const minVisiblePx = Math.min(rootH || 200, 200);
+        if (en.isIntersecting && (en.intersectionRatio >= 0.5 || en.intersectionRect.height >= minVisiblePx)) visible.add(pn);
         else visible.delete(pn);
       });
-    }, { root: scrollRoot, threshold: [0, 0.5, 1] });
+    }, { root: scrollRoot, threshold: [0, 0.1, 0.5] });
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') lastTick = Date.now();
@@ -1149,6 +1151,7 @@
       if (ctx.topicEl.querySelector('.ldp-post')) return;
       const node = renderPost(p, false, ctx);
       ctx.topicEl.appendChild(node);
+      ctx.nodeMap.set(1, node);
       ctx.tracker.observe(node);
       return;
     }
@@ -1163,7 +1166,9 @@
       ctx.pending.push({ num: p.post_number, parent: parentNum });
       ctx.commentsEl.appendChild(node);
     } else if (parentNode) {
-      parentNode.querySelector(':scope > .ldp-children').appendChild(node);
+      const childrenWrap = parentNode.querySelector(':scope > .ldp-children');
+      if (childrenWrap) childrenWrap.appendChild(node);
+      else ctx.commentsEl.appendChild(node);
     } else {
       ctx.commentsEl.appendChild(node);
     }
@@ -2004,12 +2009,13 @@
     }
 
     await new Promise((resolve) => requestAnimationFrame(resolve));
+    if (ctx.abortSignal && ctx.abortSignal.aborted) return false;
     targetNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
     await waitForScrollEnd(ctx.scrollRoot);
 
     const flashObserver = new IntersectionObserver((entries, observer) => {
       const visibleEntry = entries.find((entry) =>
-          entry.isIntersecting && entry.intersectionRatio >= 0.5
+          entry.isIntersecting && (entry.intersectionRatio >= 0.5 || entry.intersectionRect.height >= 80)
       );
       if (!visibleEntry) return;
 
@@ -2019,7 +2025,7 @@
       void node.offsetWidth;
       node.classList.add('ldp-flash');
       setTimeout(() => node.classList.remove('ldp-flash'), 1700);
-    }, { root: ctx.scrollRoot, threshold: [0.5] });
+    }, { root: ctx.scrollRoot, threshold: [0.1, 0.5] });
     flashObserver.observe(targetNode);
     setTimeout(() => flashObserver.disconnect(), 1500);
     return true;
@@ -2786,11 +2792,9 @@
 
               commentsEl.prepend(fragment);
 
-              // 高度补偿
-              requestAnimationFrame(() => {
-                const newScrollHeight = body.scrollHeight;
-                body.scrollTop = oldScrollTop + (newScrollHeight - oldScrollHeight);
-              });
+              // 高度补偿（同步执行，避免先跳动 1 帧再回补）
+              const newScrollHeight = body.scrollHeight;
+              body.scrollTop = oldScrollTop + (newScrollHeight - oldScrollHeight);
 
               upCursor = start;
               topReached = upCursor === 0;
@@ -2839,11 +2843,12 @@
           // locatePost 已等待滚动真正停止，可以安全开放双向加载。
           isAnchoring = false;
 
-          showBottomTip();
+          if (bottomReached) showBottomTip();
 
         } catch (e) {
           if (e && e.name === 'AbortError') return;
-          alert('加载失败：' + e.message);
+          if (maskEl) maskEl.remove();
+          body.innerHTML = `<div class="ldp-error">加载失败：${esc(e.message)}</div>`;
         }
 
         await mePromise;
