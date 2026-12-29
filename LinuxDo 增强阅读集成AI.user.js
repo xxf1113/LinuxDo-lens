@@ -1344,7 +1344,7 @@
     const username = (post.querySelector(':scope > .ldp-post-head .ldp-user')?.textContent || '').replace(/^@/, '');
     box = document.createElement('div');
     box.className = 'ldp-replybox';
-    box.innerHTML = `<textarea placeholder="回复 @${esc(username)} … (最少16个字符)"></textarea><button class="ldp-send">发送</button><span class="ldp-reply-tip">✓ 已发送</span>`;
+    box.innerHTML = `<textarea placeholder="回复 @${esc(username)} … (最少16个字符，Ctrl+Enter 发送)"></textarea><button type="button" class="ldp-send" title="Ctrl+Enter 发送">发送</button><span class="ldp-reply-tip">✓ 已发送</span>`;
     const textarea = box.querySelector('textarea');
     bindPasteEvent(textarea);
     const actions = post.querySelector(':scope > .ldp-actions');
@@ -1694,15 +1694,26 @@
       }
     });
 
-    // Boost 输入框按 Enter 直接发送（输入法组字中的 Enter 不触发）
+    // Boost 输入框按 Enter 直接发送；回复框按 Ctrl/Cmd+Enter 发送（输入法组字中的 Enter 不触发）
     modal.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.repeat) return;
       const input = e.target.closest('.ldp-boost-input');
-      if (!input) return;
+      if (input) {
+        e.preventDefault();
+        const wrap = input.closest('.ldp-boost-input-wrap');
+        const submit = wrap && wrap.querySelector('.ldp-boost-submit');
+        if (submit && !submit.disabled) submit.click();
+        return;
+      }
+      const textarea = e.target.closest('.ldp-replybox textarea');
+      if (!textarea) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       e.preventDefault();
-      const wrap = input.closest('.ldp-boost-input-wrap');
-      const submit = wrap && wrap.querySelector('.ldp-boost-submit');
-      if (submit && !submit.disabled) submit.click();
+      e.stopPropagation();
+      if (textarea.classList.contains('uploading')) return;
+      const box = textarea.closest('.ldp-replybox');
+      const sendBtn = box && box.querySelector('.ldp-send');
+      if (sendBtn && !sendBtn.disabled) sendBtn.click();
     });
   }
 
