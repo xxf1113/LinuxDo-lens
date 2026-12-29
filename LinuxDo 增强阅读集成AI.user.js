@@ -85,6 +85,18 @@
       border-radius:50%;background:transparent;font-size:19px;line-height:1;
       color:var(--primary-medium,#4b5563);padding:0;transition:background .15s,color .15s;}
     .ldp-close:hover{background:var(--primary-very-low,#f3f4f6);color:var(--primary,#111827);}
+    /* 上一篇 / 下一篇 导航按钮组 */
+    .ldp-nav-group{display:inline-flex;align-items:center;gap:6px;}
+    .ldp-nav-btn{width:32px;height:32px;flex:none;display:inline-flex;
+      align-items:center;justify-content:center;cursor:pointer;
+      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
+      border-radius:50%;background:transparent;line-height:1;
+      color:var(--primary-medium,#4b5563);padding:0;
+      transition:background .15s,color .15s;}
+    .ldp-nav-btn svg{width:16px;height:16px;display:block;flex:none;
+      fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+    .ldp-nav-btn:hover{background:var(--primary-very-low,#f3f4f6);color:var(--primary,#111827);}
+    .ldp-nav-btn:disabled{opacity:.35;cursor:default;pointer-events:none;}
     .ldp-body{flex:1;min-height:0;position:relative;
       padding:18px 36px 28px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
       scrollbar-width:thin;}
@@ -446,6 +458,54 @@
     .ldp-ai-content th,.ldp-ai-content td{border:1px solid var(--primary-low,#f0f0f0);
       padding:8px 10px;text-align:left;}
     .ldp-ai-content th{background:var(--primary-very-low,#fafafa);font-weight:600;}
+    /* ---- 本帖上下文 AI 追问（Follow-up Q&A） ---- */
+    .ldp-ai-qa-list{margin-top:22px;padding-top:18px;
+      border-top:1px solid color-mix(in srgb,var(--primary) 8%,transparent);
+      display:flex;flex-direction:column;gap:14px;}
+    .ldp-ai-qa-list[hidden]{display:none;}
+    .ldp-ai-qa-item{display:flex;flex-direction:column;gap:8px;}
+    .ldp-ai-qa-item-q{align-self:flex-end;max-width:86%;
+      padding:8px 13px;border-radius:12px 12px 4px 12px;
+      background:var(--primary-very-low,#f3f4f6);
+      border:1px solid color-mix(in srgb,var(--primary) 10%,transparent);
+      font-size:calc(var(--ldp-font-size,16px) - 2px);line-height:1.6;
+      color:var(--primary,#222);white-space:pre-wrap;word-break:break-word;}
+    .ldp-ai-qa-item-a{align-self:stretch;padding:2px 0 2px 13px;
+      border-left:2px solid color-mix(in srgb,var(--primary) 12%,transparent);
+      font-size:inherit;line-height:inherit;color:inherit;
+      word-break:break-word;overflow-wrap:anywhere;}
+    .ldp-ai-qa-answer-body{display:block;}
+    .ldp-ai-qa-thinking{display:inline-flex;align-items:center;gap:7px;
+      font-size:12.5px;color:var(--primary-medium,#8c8c8c);}
+    .ldp-ai-qa-thinking .ldp-ai-spinner{width:13px;height:13px;border-width:2px;}
+    .ldp-ai-qa-bar{flex:none;display:flex;align-items:center;gap:8px;
+      padding:10px 24px;background:var(--secondary,#fff);
+      border-top:1px solid color-mix(in srgb,var(--primary) 8%,transparent);}
+    .ldp-ai-qa-bar[hidden]{display:none;}
+    .ldp-ai-qa-input{flex:1;min-width:0;height:32px;box-sizing:border-box;
+      padding:0 12px;border-radius:8px;font-family:inherit;
+      font-size:13px;line-height:30px;
+      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
+      background:var(--secondary,#fff);color:var(--primary,#222);outline:none;
+      transition:border-color .15s,box-shadow .15s;}
+    .ldp-ai-qa-input::placeholder{color:var(--primary-medium,#a3a3a3);}
+    .ldp-ai-qa-input:focus{border-color:var(--tertiary,#1677ff);
+      box-shadow:0 0 0 2px rgba(22,119,255,.1);}
+    .ldp-ai-qa-input:disabled{opacity:.6;cursor:default;}
+    .ldp-ai-qa-send{flex:none;height:32px;padding:0 14px;margin:0;
+      box-sizing:border-box;border-radius:8px;cursor:pointer;
+      font-family:inherit;font-size:12.5px;line-height:1;
+      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
+      background:var(--tertiary,#1677ff);color:#fff;border-color:var(--tertiary,#1677ff);
+      transition:opacity .15s,background .15s;}
+    .ldp-ai-qa-send:hover{background:#4096ff;border-color:#4096ff;}
+    .ldp-ai-qa-send:disabled{opacity:.45;cursor:default;pointer-events:none;}
+    @media (max-width:720px){
+      .ldp-ai-qa-bar{padding:9px 14px;gap:6px;}
+      .ldp-ai-qa-input{height:30px;font-size:12.5px;line-height:28px;}
+      .ldp-ai-qa-send{height:30px;padding:0 11px;font-size:12px;}
+      .ldp-ai-qa-item-q{max-width:92%;}
+    }
     .ldp-ai-footer{padding:10px 24px;
       border-top:1px solid color-mix(in srgb,var(--primary) 8%,transparent);
       display:flex;justify-content:flex-end;gap:8px;align-items:center;
@@ -2369,7 +2429,7 @@
    *   阶段 1：请求 topic.json → 立即渲染 1 楼 → 移除骨架屏
    *   阶段 2：解析 stream → 计算窗口 → 加载评论（后台进行）
    */
-  async function openModal(topicId, targetPostNumber) {
+  async function openModal(topicId, targetPostNumber, navCtx = null) {
     const replacing = !!CURRENT_OVERLAY;
     if (CURRENT_OVERLAY) {
       if (typeof CURRENT_OVERLAY.ldpClose === 'function') CURRENT_OVERLAY.ldpClose({ immediate: true });
@@ -2390,6 +2450,15 @@
             <div class="ldp-meta"><span class="ldp-sk ldp-sk-meta"></span></div>
           </div>
           <div class="ldp-head-btns">
+            ${navCtx && navCtx.list && navCtx.list.length > 1 ? `
+            <div class="ldp-nav-group">
+              <button type="button" class="ldp-nav-btn ldp-nav-prev" title="上一篇 (←)">
+                <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <button type="button" class="ldp-nav-btn ldp-nav-next" title="下一篇 (→)">
+                <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            </div>` : ''}
             <button class="ldp-close" title="关闭">×</button>
           </div>
         </div>
@@ -2445,7 +2514,11 @@
               <button class="ldp-ai-close" title="关闭">×</button>
             </div>
           </div>
-          <div class="ldp-ai-content"></div>
+          <div class="ldp-ai-content"><div class="ldp-ai-summary-body"></div><div class="ldp-ai-qa-list" hidden></div></div>
+          <div class="ldp-ai-qa-bar" hidden>
+            <input type="text" class="ldp-ai-qa-input" placeholder="基于本帖继续追问，如：评论区推荐了哪些替代方案？" maxlength="500" autocomplete="off">
+            <button type="button" class="ldp-ai-qa-send" title="发送追问 (Enter)">发送</button>
+          </div>
           <div class="ldp-ai-footer">
             <span class="ldp-ai-prompt-label">总结风格：</span>
             <select class="ldp-ai-prompt-select"></select>
@@ -2525,6 +2598,36 @@
       fetchAllTopicPosts: (onProgress) => fetchAllTopicPosts(topicId, onProgress, abortController.signal),
     };
 
+    // ---- 上一篇 / 下一篇 导航（仅列表 / 搜索入口传入 navCtx 时启用） ----
+    const navPrevBtn = overlay.querySelector('.ldp-nav-prev');
+    const navNextBtn = overlay.querySelector('.ldp-nav-next');
+    const navList = navCtx && Array.isArray(navCtx.list) ? navCtx.list : null;
+    const navIndex = navList && typeof navCtx.index === 'number' ? navCtx.index : -1;
+    const navigateTopic = (delta) => {
+      if (!navList || navIndex < 0) return;
+      const nextIdx = navIndex + delta;
+      if (nextIdx < 0 || nextIdx >= navList.length) return;
+      openModal(navList[nextIdx].topicId, 0, { list: navList, index: nextIdx });
+    };
+    if (navList && navList.length > 1 && navIndex >= 0) {
+      const prevItem = navIndex > 0 ? navList[navIndex - 1] : null;
+      const nextItem = navIndex < navList.length - 1 ? navList[navIndex + 1] : null;
+      if (navPrevBtn) {
+        navPrevBtn.disabled = navIndex <= 0;
+        navPrevBtn.title = prevItem
+          ? '上一篇 (←)：' + (prevItem.title || ('话题 #' + prevItem.topicId))
+          : '已是第一篇';
+        navPrevBtn.addEventListener('click', () => navigateTopic(-1));
+      }
+      if (navNextBtn) {
+        navNextBtn.disabled = navIndex >= navList.length - 1;
+        navNextBtn.title = nextItem
+          ? '下一篇 (→)：' + (nextItem.title || ('话题 #' + nextItem.topicId))
+          : '已是最后一篇';
+        navNextBtn.addEventListener('click', () => navigateTopic(1));
+      }
+    }
+
     let closed = false;
     const close = (options) => {
       if (closed) return;
@@ -2542,7 +2645,7 @@
       floorNavigator.destroy();
       if (overlay.ldpAiCleanup) overlay.ldpAiCleanup();
       if (CURRENT_OVERLAY === overlay) CURRENT_OVERLAY = null;
-      document.removeEventListener('keydown', onEsc, true);
+      document.removeEventListener('keydown', onKeydown, true);
       window.removeEventListener('resize', onResize);
       if ((options && options.immediate) || reduceMotion) {
         overlay.remove();
@@ -2558,7 +2661,22 @@
         setTimeout(() => { overlay.remove(); }, 140);
       }
     };
-    function onEsc(e) {
+    function onKeydown(e) {
+      // 左右方向键：上一篇 / 下一篇（仅在合法的列表导航上下文且无干扰时生效）
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (!navList || navIndex < 0) return;
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        if (e.isComposing) return;
+        const t = e.target;
+        if (t && t.closest && (t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') || t.isContentEditable)) return;
+        if (document.querySelector('.ldp-lightbox, .ldp-ai-set-overlay')) return;
+        if (isUserCardOpen()) return;
+        const aiPanelEl = overlay.querySelector('.ldp-ai-overlay');
+        if (aiPanelEl && !aiPanelEl.hidden) return;
+        e.preventDefault();
+        navigateTopic(e.key === 'ArrowLeft' ? -1 : 1);
+        return;
+      }
       if (e.key !== 'Escape') return;
       if (document.querySelector('.ldp-lightbox, .ldp-ai-set-overlay')) return;
       if (isUserCardOpen()) {
@@ -2595,7 +2713,7 @@
     body.addEventListener('scroll', () => {
       if (isUserCardOpen()) closeUserCard();
     }, { passive: true });
-    document.addEventListener('keydown', onEsc, true);
+    document.addEventListener('keydown', onKeydown, true);
     overlay.ldpClose = close;
 
     // 初始化 AI 总结功能
@@ -3244,6 +3362,31 @@
     closeUserCard();
   }, true);
 
+  /**
+   * collectTopicNavList：从最近列表容器采集可见帖子标题序列，供弹窗内「上一篇 / 下一篇」使用。
+   * 以 topicId 去重保序，返回 { list, index } 或 null（不足 2 篇 / 未命中当前项时）。
+   */
+  function collectTopicNavList(clickedAnchor) {
+    const container = clickedAnchor.closest('.topic-list, .topic-list-body, .search-results, .fps-result-entries, #list-area, #main-outlet') || document;
+    const anchors = container.querySelectorAll('a.title, a.raw-topic-link, a.search-link, a.search-result-topic');
+    const list = [];
+    const seen = new Set();
+    for (let i = 0; i < anchors.length; i++) {
+      const el = anchors[i];
+      if (el.closest('.ldp-overlay')) continue;
+      const parsed = parseTopicHref(el.getAttribute('href') || '');
+      if (!parsed || !parsed.topicId) continue;
+      if (seen.has(parsed.topicId)) continue;
+      seen.add(parsed.topicId);
+      list.push({ topicId: parsed.topicId, title: (el.textContent || '').trim() });
+    }
+    const clickedParsed = parseTopicHref(clickedAnchor.getAttribute('href') || '');
+    if (!clickedParsed) return null;
+    const index = list.findIndex((item) => item.topicId === clickedParsed.topicId);
+    if (list.length > 1 && index !== -1) return { list, index };
+    return null;
+  }
+
   /* ============ 15. 拦截标题/通知点击 ============ */
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -3272,7 +3415,8 @@
     } else if (isTitle || inSearch) {
       // 列表页/搜索结果点击标题 → 场景 A/B 自动判断
       // 传 0 触发"已读跳未读"逻辑，openModal 内部会检查 last_read_post_number
-      openModal(topicId, 0);
+      const navCtx = (!inMenu && (isTitle || inSearch)) ? collectTopicNavList(a) : null;
+      openModal(topicId, 0, navCtx);
     } else {
       // 其他情况（菜单里的帖子链接，无具体楼层）→ 场景 A/B
       openModal(topicId, 0);
@@ -3686,6 +3830,81 @@
     return data2.choices[0].message.content;
   }
 
+  // --- 本帖上下文追问（Follow-up Q&A） ---
+  const QA_SYSTEM_PROMPT = '你是帖子阅读助手。请严格基于提供的原帖、评论内容以及此前生成的总结，准确、简洁地回答用户的追问。使用 Markdown 格式；如果原帖和评论中未提及相关信息，请直接说明，不要编造。';
+
+  async function askFollowUpQuestion(topicContent, summaryText, qaHistory, question, config, signal) {
+    const recentHistory = Array.isArray(qaHistory) ? qaHistory.slice(-12) : [];
+    if (shouldUseBuiltinAI(config)) {
+      const systemPrompt = await decodeAIPrompt();
+      const lines = [];
+      lines.push('<final_system_prompt>' + QA_SYSTEM_PROMPT + '</final_system_prompt>');
+      lines.push('<target_content>');
+      lines.push('【原帖与评论内容】');
+      lines.push(topicContent || '');
+      lines.push('');
+      lines.push('【此前生成的总结】');
+      lines.push(summaryText || '');
+      if (recentHistory.length) {
+        lines.push('');
+        lines.push('【此前的追问与回答】');
+        recentHistory.forEach(function (item) {
+          lines.push('问：' + (item.q || ''));
+          lines.push('答：' + (item.a || ''));
+        });
+      }
+      lines.push('');
+      lines.push('【本次追问】');
+      lines.push(question || '');
+      lines.push('</target_content>');
+      const message = lines.join('\n');
+      const data = await aiRequestJSON(AI_BASE_URL + '/v1/chat/completions',
+          { 'Content-Type': 'application/json', 'Origin': location.origin }, {
+        model: 'qwen3.5-flash',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: message }
+        ],
+        temperature: 0.7
+      }, signal);
+      return (data && data.choices && data.choices[0] && data.choices[0].message &&
+          data.choices[0].message.content) || JSON.stringify(data, null, 2);
+    }
+
+    let apiUrl = (config.API_URL || '').trim();
+    if (!apiUrl) {
+      throw new Error('请先在 AI 设置中填写 API URL');
+    }
+    if (!config.MODEL || !config.MODEL.trim()) {
+      throw new Error('请先在 AI 设置中填写模型名称');
+    }
+    if (apiUrl && !apiUrl.endsWith('/chat/completions')) {
+      apiUrl = apiUrl.replace(/\/+$/, '') + '/chat/completions';
+    }
+    const messages = [
+      { role: 'system', content: QA_SYSTEM_PROMPT },
+      { role: 'user', content: '【原帖与评论内容】\n' + (topicContent || '') },
+      { role: 'assistant', content: summaryText || '' }
+    ];
+    recentHistory.forEach(function (item) {
+      messages.push({ role: 'user', content: item.q || '' });
+      messages.push({ role: 'assistant', content: item.a || '' });
+    });
+    messages.push({ role: 'user', content: question || '' });
+    const data2 = await aiRequestJSON(apiUrl,
+        { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + config.API_KEY }, {
+      model: config.MODEL,
+      messages: messages,
+      max_tokens: config.MAX_TOKENS,
+      temperature: 0.7,
+      stream: false
+    }, signal);
+    if (!data2 || !data2.choices || !data2.choices[0] || !data2.choices[0].message) {
+      throw new Error('API 返回格式异常：' + JSON.stringify(data2, null, 2));
+    }
+    return data2.choices[0].message.content;
+  }
+
   // --- Token 估算 ---
   function estimateTokens(text) {
     if (!text) return 0;
@@ -3713,6 +3932,11 @@
 
     var aiOverlay = overlay.querySelector('.ldp-ai-overlay');
     var aiContent = aiOverlay.querySelector('.ldp-ai-content');
+    var aiSummaryBody = aiOverlay.querySelector('.ldp-ai-summary-body');
+    var qaListEl = aiOverlay.querySelector('.ldp-ai-qa-list');
+    var qaBarEl = aiOverlay.querySelector('.ldp-ai-qa-bar');
+    var qaInput = aiOverlay.querySelector('.ldp-ai-qa-input');
+    var qaSendBtn = aiOverlay.querySelector('.ldp-ai-qa-send');
     var aiClose = aiOverlay.querySelector('.ldp-ai-close');
     var aiRetry = aiOverlay.querySelector('.ldp-ai-retry');
     var aiCopy = aiOverlay.querySelector('.ldp-ai-copy');
@@ -3748,6 +3972,13 @@
     var toastHideTimer = 0;      // 淡出后再置 hidden
     var aiAbortController = null; // 当前 AI 请求的中止控制器
     var copyTimer = 0;            // 「已复制！」恢复定时器
+    var cachedContent = '';       // 首次全量抓取的原帖+评论内容，供追问复用
+    var qaHistory = [];           // 追问历史：[{ q, a }]
+    var qaLoading = false;        // 追问请求进行中
+    var qaAbortController = null; // 当前追问请求的中止控制器
+    var cancelQaTypeWriter = null; // 取消追问打字机动画
+    var qaTargetEl = null;        // 当前追问回答写入的节点
+    var qaAnswerText = '';        // 当前追问回答的完整文本（打字机落地用）
 
     function updateButtonUI() {
       btn.classList.remove('is-loading', 'is-done', 'is-error');
@@ -3812,13 +4043,20 @@
         cancelTypeWriter();
         cancelTypeWriter = null;
         if (state === 'done' && summaryText) {
-          aiContent.innerHTML = aiMarkdown.render(summaryText);
+          aiSummaryBody.innerHTML = aiMarkdown.render(summaryText);
+        }
+      }
+      if (cancelQaTypeWriter) {
+        cancelQaTypeWriter();
+        cancelQaTypeWriter = null;
+        if (qaTargetEl && qaAnswerText) {
+          qaTargetEl.innerHTML = aiMarkdown.render(qaAnswerText);
         }
       }
     }
 
     function renderLoadingInPanel(msg) {
-      aiContent.innerHTML = '<div class="ldp-ai-loading"><div class="ldp-ai-spinner"></div><span>' + msg +
+      aiSummaryBody.innerHTML = '<div class="ldp-ai-loading"><div class="ldp-ai-spinner"></div><span>' + msg +
         '</span><span class="ldp-ai-loading-sub">可随时点击右上角 × 或按 Esc 返回阅读，生成完成后将在底部提醒</span></div>';
     }
 
@@ -3838,6 +4076,19 @@
         aiSignal = null;
       }
       if (cancelTypeWriter) { cancelTypeWriter(); cancelTypeWriter = null; }
+      // 重置追问相关状态（重新总结即开启新会话）
+      if (qaAbortController) {
+        try { qaAbortController.abort(); } catch (e) { }
+        qaAbortController = null;
+      }
+      if (cancelQaTypeWriter) { cancelQaTypeWriter(); cancelQaTypeWriter = null; }
+      qaLoading = false;
+      qaHistory = [];
+      qaTargetEl = null;
+      qaAnswerText = '';
+      cachedContent = '';
+      if (qaListEl) { qaListEl.innerHTML = ''; qaListEl.hidden = true; }
+      if (qaBarEl) qaBarEl.hidden = true;
       state = 'loading';
       hasUnread = false;
       summaryText = '';
@@ -3866,12 +4117,13 @@
         content = getModalContent(overlay);
       }
       if (myToken !== runToken || !overlay.isConnected) return;
+      cachedContent = content;
 
       if (!content.trim()) {
         state = 'error';
         stageText = '总结失败';
         aiTitleEl.textContent = 'AI 总结';
-        aiShowError(aiContent, '未获取到帖子内容');
+        aiShowError(aiSummaryBody, '未获取到帖子内容');
         hasUnread = aiOverlay.hidden;
         updateButtonUI();
         if (hasUnread) showToast('AI 总结失败 · 点击查看', true);
@@ -3894,25 +4146,102 @@
           ' tokens &nbsp; \u2193 ' + formatTokenCount(outputTokens) + ' tokens</span>';
         if (aiOverlay.hidden) {
           // 面板隐藏时直接出终稿，点开即为完整内容，不再播放冗余打字机
-          aiContent.innerHTML = aiMarkdown.render(summary);
+          aiSummaryBody.innerHTML = aiMarkdown.render(summary);
           hasUnread = true;
           updateButtonUI();
           showToast('AI 总结已完成 · 点击查看', false);
         } else {
           hasUnread = false;
           updateButtonUI();
-          cancelTypeWriter = aiTypeWriter(aiContent, summary, 30, 5);
+          cancelTypeWriter = aiTypeWriter(aiSummaryBody, summary, 30, 5);
         }
+        if (qaBarEl) qaBarEl.hidden = false;
       } catch (error) {
         if (error && error.name === 'AbortError') return;
         if (myToken !== runToken || !overlay.isConnected) return;
         state = 'error';
         stageText = '总结失败';
         aiTitleEl.textContent = 'AI 总结';
-        aiShowError(aiContent, error.message || '生成失败');
+        aiShowError(aiSummaryBody, error.message || '生成失败');
         hasUnread = aiOverlay.hidden;
         updateButtonUI();
         if (hasUnread) showToast('AI 总结失败 · 点击查看', true);
+      }
+    }
+
+    // --- 本帖上下文 AI 追问：发送一条追问并流式渲染回答 ---
+    async function sendFollowUp() {
+      if (state !== 'done' || qaLoading || !cachedContent) return;
+      var question = (qaInput.value || '').trim();
+      if (!question) return;
+      if (cancelQaTypeWriter) {
+        cancelQaTypeWriter();
+        cancelQaTypeWriter = null;
+        if (qaTargetEl && qaAnswerText) qaTargetEl.innerHTML = aiMarkdown.render(qaAnswerText);
+      }
+      qaLoading = true;
+      qaInput.disabled = true;
+      qaSendBtn.disabled = true;
+      var sendLabel = qaSendBtn.textContent;
+      qaSendBtn.textContent = '思考中…';
+      qaInput.value = '';
+      if (qaListEl) qaListEl.hidden = false;
+      // 用户问题节点（textContent 防 XSS）
+      var itemEl = document.createElement('div');
+      itemEl.className = 'ldp-ai-qa-item';
+      var qEl = document.createElement('div');
+      qEl.className = 'ldp-ai-qa-item-q';
+      qEl.textContent = question;
+      var aEl = document.createElement('div');
+      aEl.className = 'ldp-ai-qa-item-a';
+      var aBody = document.createElement('div');
+      aBody.className = 'ldp-ai-qa-answer-body';
+      aBody.innerHTML = '<span class="ldp-ai-qa-thinking"><span class="ldp-ai-spinner"></span>正在思考…</span>';
+      aEl.appendChild(aBody);
+      itemEl.appendChild(qEl);
+      itemEl.appendChild(aEl);
+      if (qaListEl) qaListEl.appendChild(itemEl);
+      qaTargetEl = aBody;
+      qaAnswerText = '';
+      aiContent.scrollTop = aiContent.scrollHeight;
+
+      var myToken = runToken;
+      if (qaAbortController) {
+        try { qaAbortController.abort(); } catch (e) { }
+        qaAbortController = null;
+      }
+      var qaSignal = null;
+      try {
+        qaAbortController = new AbortController();
+        qaSignal = qaAbortController.signal;
+      } catch (e) {
+        qaAbortController = null;
+        qaSignal = null;
+      }
+      try {
+        var answer = await askFollowUpQuestion(cachedContent, summaryText, qaHistory, question, aiLoadConfig(), qaSignal);
+        if (myToken !== runToken || !overlay.isConnected) return;
+        qaAnswerText = answer;
+        qaHistory.push({ q: question, a: answer });
+        if (aiOverlay.hidden) {
+          aBody.innerHTML = aiMarkdown.render(answer);
+        } else {
+          cancelQaTypeWriter = aiTypeWriter(aBody, answer, 30, 5);
+          aiContent.scrollTop = aiContent.scrollHeight;
+        }
+        aiContent.scrollTop = aiContent.scrollHeight;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        if (myToken !== runToken || !overlay.isConnected) return;
+        aiShowError(aBody, (err && err.message) || '追问失败');
+      } finally {
+        if (myToken === runToken && overlay.isConnected) {
+          qaLoading = false;
+          qaInput.disabled = false;
+          qaSendBtn.disabled = false;
+          qaSendBtn.textContent = sendLabel || '发送';
+          if (!aiOverlay.hidden) { try { qaInput.focus(); } catch (e) { } }
+        }
       }
     }
 
@@ -3927,6 +4256,12 @@
       clearTimeout(toastHideTimer);
       toastTimer = 0;
       if (cancelTypeWriter) { cancelTypeWriter(); cancelTypeWriter = null; }
+      if (qaAbortController) {
+        try { qaAbortController.abort(); } catch (e) { }
+        qaAbortController = null;
+      }
+      if (cancelQaTypeWriter) { cancelQaTypeWriter(); cancelQaTypeWriter = null; }
+      qaLoading = false;
       clearTimeout(copyTimer);
       copyTimer = 0;
       aiToast.classList.remove('show');
@@ -3957,10 +4292,24 @@
     // 重新总结（用户主动发起时才展开面板）
     aiRetry.addEventListener('click', function () { startSummarize({ openPanel: true }); });
 
+    // 追问：点击发送与回车提交
+    if (qaSendBtn) qaSendBtn.addEventListener('click', function () { sendFollowUp(); });
+    if (qaInput) qaInput.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      sendFollowUp();
+    });
+
     // 复制
     aiCopy.addEventListener('click', function () {
       if (!summaryText) { alert('总结内容尚未生成。'); return; }
-      navigator.clipboard.writeText(summaryText).then(function () {
+      var copyText = summaryText;
+      if (qaHistory.length) {
+        copyText = summaryText + '\n\n' + qaHistory.map(function (item) {
+          return '**问：** ' + item.q + '\n\n**答：** ' + item.a;
+        }).join('\n\n');
+      }
+      navigator.clipboard.writeText(copyText).then(function () {
         var span = aiCopy.querySelector('span');
         clearTimeout(copyTimer);
         span.textContent = '已复制！';
