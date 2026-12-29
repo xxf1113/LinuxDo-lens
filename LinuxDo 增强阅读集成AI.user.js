@@ -79,25 +79,24 @@
     .ldp-title{margin:0;font-size:18px;font-weight:700;line-height:1.4;
       letter-spacing:-.01em;}
     .ldp-meta{font-size:12.5px;opacity:.6;margin-top:4px;}
-    .ldp-head-btns{display:flex;gap:8px;align-items:center;}
-    .ldp-close{width:32px;height:32px;flex:none;display:inline-flex;
+    .ldp-head-btns{display:flex;align-items:center;gap:4px;}
+    /* 上一篇 / 下一篇 导航按钮组（极简无框纯图标 + 竖线分隔） */
+    .ldp-nav-group{display:inline-flex;align-items:center;gap:2px;}
+    .ldp-head-sep{width:1px;height:16px;margin:0 6px;flex:none;
+      background:color-mix(in srgb,var(--primary) 12%,transparent);}
+    .ldp-nav-btn,.ldp-close{width:30px;height:30px;flex:none;display:inline-flex;
       align-items:center;justify-content:center;cursor:pointer;
-      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
-      border-radius:50%;background:transparent;font-size:19px;line-height:1;
-      color:var(--primary-medium,#4b5563);padding:0;transition:background .15s,color .15s;}
-    .ldp-close:hover{background:var(--primary-very-low,#f3f4f6);color:var(--primary,#111827);}
-    /* 上一篇 / 下一篇 导航按钮组 */
-    .ldp-nav-group{display:inline-flex;align-items:center;gap:6px;}
-    .ldp-nav-btn{width:32px;height:32px;flex:none;display:inline-flex;
-      align-items:center;justify-content:center;cursor:pointer;
-      border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
-      border-radius:50%;background:transparent;line-height:1;
-      color:var(--primary-medium,#4b5563);padding:0;
-      transition:background .15s,color .15s;}
-    .ldp-nav-btn svg{width:16px;height:16px;display:block;flex:none;
-      fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
-    .ldp-nav-btn:hover{background:var(--primary-very-low,#f3f4f6);color:var(--primary,#111827);}
-    .ldp-nav-btn:disabled{opacity:.35;cursor:default;pointer-events:none;}
+      border:none;border-radius:7px;background:transparent;padding:0;line-height:1;
+      color:var(--primary-medium,#52525b);
+      transition:background .15s ease,color .15s ease,transform .1s ease;}
+    .ldp-nav-btn svg,.ldp-close svg{width:16px;height:16px;display:block;flex:none;
+      fill:none;stroke:currentColor;stroke-width:1.65;
+      stroke-linecap:round;stroke-linejoin:round;}
+    .ldp-nav-btn:hover,.ldp-close:hover{
+      background:color-mix(in srgb,var(--primary) 6%,transparent);
+      color:var(--primary,#111827);}
+    .ldp-nav-btn:active,.ldp-close:active{transform:scale(.94);}
+    .ldp-nav-btn:disabled{opacity:.28;cursor:default;pointer-events:none;}
     .ldp-body{flex:1;min-height:0;position:relative;
       padding:18px 36px 28px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
       scrollbar-width:thin;}
@@ -2474,8 +2473,11 @@
               <button type="button" class="ldp-nav-btn ldp-nav-next" title="下一篇 (→)">
                 <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
               </button>
-            </div>` : ''}
-            <button class="ldp-close" title="关闭">×</button>
+            </div>
+            <span class="ldp-head-sep" aria-hidden="true"></span>` : ''}
+            <button type="button" class="ldp-close" title="关闭">
+              <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
           </div>
         </div>
         <div class="ldp-body">
