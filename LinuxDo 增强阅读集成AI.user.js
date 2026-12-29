@@ -1218,6 +1218,9 @@
         const isLightbox = a.classList.contains('lightbox');
         if (!isImageLink && !isLightbox) {
           if (!a.getAttribute('target')) a.setAttribute('target', '_blank');
+          const prevRel = (a.getAttribute('rel') || '').split(/\s+/).filter(Boolean);
+          ['noopener', 'noreferrer'].forEach((tok) => { if (prevRel.indexOf(tok) === -1) prevRel.push(tok); });
+          a.setAttribute('rel', prevRel.join(' '));
         }
       });
       return tmp.innerHTML;
@@ -1284,18 +1287,23 @@
 
   function loadAsset(kind, url) {
     return new Promise((resolve, reject) => {
+      const selector = kind === 'css'
+        ? 'link[rel="stylesheet"][href="' + url + '"]'
+        : 'script[src="' + url + '"]';
+      const existing = document.head.querySelector(selector);
+      if (existing && existing.dataset.ldpLoaded === '1') { resolve(); return; }
       if (kind === 'css') {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
         link.href = url;
-        link.onload = () => resolve();
-        link.onerror = () => reject(new Error('CSS 加载失败: ' + url));
+        link.onload = () => { link.dataset.ldpLoaded = '1'; resolve(); };
+        link.onerror = () => { link.remove(); reject(new Error('CSS 加载失败: ' + url)); };
         document.head.appendChild(link);
       } else {
         const script = document.createElement('script');
         script.src = url;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error('JS 加载失败: ' + url));
+        script.onload = () => { script.dataset.ldpLoaded = '1'; resolve(); };
+        script.onerror = () => { script.remove(); reject(new Error('JS 加载失败: ' + url)); };
         document.head.appendChild(script);
       }
     });
@@ -1333,7 +1341,7 @@
 
     loadKatex().then(() => {
       mathEls.forEach((el) => {
-        if (el.dataset.appliedKatex) return;
+        if (!el.isConnected || el.dataset.appliedKatex) return;
         el.dataset.appliedKatex = true;
 
         // 类名与选项对齐 discourse-math 插件，保证站点 KaTeX CSS 生效
@@ -1447,9 +1455,11 @@
 
     try {
       const children = await fetchAllNestedChildren(ctx.topicId, postNumber, ctx.abortSignal);
+      if (ctx.abortSignal && ctx.abortSignal.aborted) return [];
       const postNode = ctx.nodeMap.get(postNumber)
           || button?.closest('.ldp-post');
       if (!postNode) throw new Error(`父楼层 #${postNumber} 尚未渲染`);
+      if (!postNode.isConnected) return [];
 
       const post = ctx.postMap?.get(postNumber) || idToPost.get(postId);
       if (post) post.children = children;
@@ -1473,6 +1483,11 @@
       }
 
       const childrenEl = postNode.querySelector(':scope > .ldp-children');
+      // 清空子容器前移除旧的节点映射，避免残留已脱离 DOM 的引用
+      childrenEl.querySelectorAll('.ldp-post[data-post-number]').forEach((el) => {
+        const pn = +el.dataset.postNumber;
+        if (pn && ctx.nodeMap.get(pn) === el) ctx.nodeMap.delete(pn);
+      });
       childrenEl.innerHTML = '';
 
       let parentDepth = 0;
@@ -1517,7 +1532,8 @@
       const child = ctx.nodeMap.get(it.num);
       const parent = ctx.nodeMap.get(it.parent);
       if (child && parent) {
-        parent.querySelector(':scope > .ldp-children').appendChild(child);
+        const childrenWrap = parent.querySelector(':scope > .ldp-children');
+        if (childrenWrap) childrenWrap.appendChild(child);
       } else {
         rest.push(it);
       }
@@ -2863,6 +2879,8 @@
           title: topicMeta?.title || '',
           posts_count: topicMeta?.posts_count || 1,
           views: 0,
+          bookmarked: !!(topicMeta?.bookmarked ?? cachedTopicDetail?.bookmarked ?? opPost?.bookmarked),
+          bookmark_id: topicMeta?.bookmark_id ?? cachedTopicDetail?.bookmark_id ?? opPost?.bookmark_id ?? null,
           post_stream: {
             posts: [opPost, ...roots],
             stream: []
@@ -3259,6 +3277,19 @@
     html: false, linkify: true, typographer: true, breaks: true
   }) : { render: (t) => aiEsc(t).replace(/\n/g, '<br>') };
 
+  // AI 总结内的所有链接统一在新标签页安全打开，避免跳转离开当前页面
+  if (window.markdownit && aiMarkdown && aiMarkdown.renderer && aiMarkdown.renderer.rules) {
+    const defaultLinkOpen = aiMarkdown.renderer.rules.link_open
+      || function (tokens, idx, options, env, self) {
+        return self.renderToken(tokens, idx, options);
+      };
+    aiMarkdown.renderer.rules.link_open = function (tokens, idx, options, env, self) {
+      tokens[idx].attrSet('target', '_blank');
+      tokens[idx].attrSet('rel', 'noopener noreferrer');
+      return defaultLinkOpen(tokens, idx, options, env, self);
+    };
+  }
+
   function aiTypeWriter(element, text, speed, step) {
     if (speed === undefined) speed = 30;
     if (step === undefined) step = 5;
@@ -3454,7 +3485,13 @@
           data.choices[0].message.content) || JSON.stringify(data, null, 2);
     }
 
-    let apiUrl = config.API_URL;
+    let apiUrl = (config.API_URL || '').trim();
+    if (!apiUrl) {
+      throw new Error('请先在 AI 设置中填写 API URL');
+    }
+    if (!config.MODEL || !config.MODEL.trim()) {
+      throw new Error('请先在 AI 设置中填写模型名称');
+    }
     if (apiUrl && !apiUrl.endsWith('/chat/completions')) {
       apiUrl = apiUrl.replace(/\/+$/, '') + '/chat/completions';
     }
