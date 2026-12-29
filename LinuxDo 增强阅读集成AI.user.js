@@ -57,6 +57,7 @@
     .ldp-overlay.is-closing .ldp-modal{opacity:0;transform:translateY(6px) scale(.985);
       transition:opacity .13s ease-in,transform .13s ease-in;}
     @media (prefers-reduced-motion:reduce){.ldp-overlay,.ldp-modal{transition:none!important;transform:none!important;}
+      .ldp-ai-qa-bar,.ldp-ai-qa-bar-inner{transition:none!important;transform:none!important;}
       .ldp-aurora::before,.ldp-aurora::after,.ldp-sk::after{animation:none!important;}
       .ldp-aurora.hide,.ldp-loadmask.hide{transition:none!important;}}
     /* 顶部流动极光微光带（加载态） */
@@ -478,10 +479,19 @@
     .ldp-ai-qa-thinking{display:inline-flex;align-items:center;gap:7px;
       font-size:12.5px;color:var(--primary-medium,#8c8c8c);}
     .ldp-ai-qa-thinking .ldp-ai-spinner{width:13px;height:13px;border-width:2px;}
-    .ldp-ai-qa-bar{flex:none;display:flex;align-items:center;gap:8px;
-      padding:10px 24px;background:var(--secondary,#fff);
-      border-top:1px solid color-mix(in srgb,var(--primary) 8%,transparent);}
-    .ldp-ai-qa-bar[hidden]{display:none;}
+    .ldp-ai-qa-bar{flex:none;display:grid;grid-template-rows:0fr;
+      background:var(--secondary,#fff);border-top:1px solid transparent;
+      opacity:0;visibility:hidden;pointer-events:none;
+      transition:grid-template-rows .16s ease-in,opacity .14s ease-in,border-color .16s ease-in,visibility 0s linear .16s;}
+    .ldp-ai-qa-bar.is-open{grid-template-rows:1fr;
+      border-top-color:color-mix(in srgb,var(--primary) 8%,transparent);
+      opacity:1;visibility:visible;pointer-events:auto;
+      transition:grid-template-rows .2s cubic-bezier(.16,1,.3,1),opacity .18s cubic-bezier(.16,1,.3,1),border-color .18s ease-out,visibility 0s linear 0s;}
+    .ldp-ai-qa-bar-clip{overflow:hidden;min-height:0;}
+    .ldp-ai-qa-bar-inner{display:flex;align-items:center;gap:8px;padding:10px 24px;
+      transform:translateY(6px);transition:transform .16s ease-in;}
+    .ldp-ai-qa-bar.is-open .ldp-ai-qa-bar-inner{transform:translateY(0);
+      transition:transform .2s cubic-bezier(.16,1,.3,1);}
     .ldp-ai-qa-input{flex:1;min-width:0;margin:0 !important;min-height:0;
       height:32px;box-sizing:border-box;padding:0 12px;line-height:30px;
       appearance:none;-webkit-appearance:none;border-radius:8px;font-family:inherit;
@@ -503,7 +513,7 @@
     .ldp-ai-qa-send:hover{background:#4096ff;border-color:#4096ff;}
     .ldp-ai-qa-send:disabled{opacity:.45;cursor:default;pointer-events:none;}
     @media (max-width:720px){
-      .ldp-ai-qa-bar{padding:9px 14px;gap:6px;}
+      .ldp-ai-qa-bar-inner{padding:9px 14px;gap:6px;}
       .ldp-ai-qa-input{height:30px;margin:0 !important;font-size:12.5px;line-height:28px;}
       .ldp-ai-qa-send{height:30px;margin:0 !important;padding:0 11px;font-size:12px;}
       .ldp-ai-qa-item-q{max-width:92%;}
@@ -529,6 +539,7 @@
     .ldp-ai-qa-toggle[hidden]{display:none;}
     .ldp-ai-qa-toggle.is-active{color:var(--tertiary,#1677ff);border-color:color-mix(in srgb,var(--tertiary,#1677ff) 40%,transparent);background:color-mix(in srgb,var(--tertiary,#1677ff) 8%,transparent);}
     .ldp-ai-footer button.ldp-ai-qa-toggle.is-active:hover{color:var(--tertiary,#1677ff);border-color:color-mix(in srgb,var(--tertiary,#1677ff) 48%,transparent);background:color-mix(in srgb,var(--tertiary,#1677ff) 12%,transparent);}
+    .ldp-ai-qa-toggle:active{transform:scale(.97);}
     .ldp-ai-footer select{margin:0;padding:0 26px 0 10px;height:30px;min-height:0;
       box-sizing:border-box;
       border:1px solid color-mix(in srgb,var(--primary) 12%,transparent);
@@ -2520,9 +2531,13 @@
             </div>
           </div>
           <div class="ldp-ai-content"><div class="ldp-ai-summary-body"></div><div class="ldp-ai-qa-list" hidden></div></div>
-          <div class="ldp-ai-qa-bar" hidden>
-            <input type="text" class="ldp-ai-qa-input" placeholder="基于本帖继续追问，如：评论区推荐了哪些替代方案？" maxlength="500" autocomplete="off">
-            <button type="button" class="ldp-ai-qa-send" title="发送追问 (Enter)">发送</button>
+          <div class="ldp-ai-qa-bar" aria-hidden="true">
+            <div class="ldp-ai-qa-bar-clip">
+              <div class="ldp-ai-qa-bar-inner">
+                <input type="text" class="ldp-ai-qa-input" placeholder="基于本帖继续追问，如：评论区推荐了哪些替代方案？" maxlength="500" autocomplete="off">
+                <button type="button" class="ldp-ai-qa-send" title="发送追问 (Enter)">发送</button>
+              </div>
+            </div>
           </div>
           <div class="ldp-ai-footer">
             <span class="ldp-ai-prompt-label">总结风格：</span>
@@ -3947,6 +3962,18 @@
     var qaToggleBtn = aiOverlay.querySelector('.ldp-ai-qa-toggle');
     var qaInput = aiOverlay.querySelector('.ldp-ai-qa-input');
     var qaSendBtn = aiOverlay.querySelector('.ldp-ai-qa-send');
+
+    // 追问输入栏抽屉：显隐由 .is-open 类驱动（配合 CSS Grid 过渡动画）
+    function setQaBarOpen(open) {
+      if (!qaBarEl) return;
+      var isOpen = !!open;
+      qaBarEl.classList.toggle('is-open', isOpen);
+      qaBarEl.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+      if (qaToggleBtn) qaToggleBtn.classList.toggle('is-active', isOpen);
+      if (!isOpen && document.activeElement === qaInput) {
+        try { qaInput.blur(); } catch (e) { }
+      }
+    }
     var aiClose = aiOverlay.querySelector('.ldp-ai-close');
     var aiRetry = aiOverlay.querySelector('.ldp-ai-retry');
     var aiCopy = aiOverlay.querySelector('.ldp-ai-copy');
@@ -4098,8 +4125,8 @@
       qaAnswerText = '';
       cachedContent = '';
       if (qaListEl) { qaListEl.innerHTML = ''; qaListEl.hidden = true; }
-      if (qaBarEl) qaBarEl.hidden = true;
-      if (qaToggleBtn) { qaToggleBtn.hidden = true; qaToggleBtn.classList.remove('is-active'); }
+      setQaBarOpen(false);
+      if (qaToggleBtn) qaToggleBtn.hidden = true;
       state = 'loading';
       hasUnread = false;
       summaryText = '';
@@ -4167,8 +4194,8 @@
           cancelTypeWriter = aiTypeWriter(aiSummaryBody, summary, 30, 5);
         }
         // 追问输入栏默认折叠：仅露出底栏「追问」切换按钮
-        if (qaBarEl) qaBarEl.hidden = true;
-        if (qaToggleBtn) { qaToggleBtn.hidden = false; qaToggleBtn.classList.remove('is-active'); }
+        setQaBarOpen(false);
+        if (qaToggleBtn) qaToggleBtn.hidden = false;
       } catch (error) {
         if (error && error.name === 'AbortError') return;
         if (myToken !== runToken || !overlay.isConnected) return;
@@ -4305,12 +4332,13 @@
     // 重新总结（用户主动发起时才展开面板）
     aiRetry.addEventListener('click', function () { startSummarize({ openPanel: true }); });
 
-    // 追问：底栏按钮切换输入栏显隐、点击发送与回车提交
+    // 追问：底栏按钮切换输入栏抽屉、点击发送与回车提交
     if (qaToggleBtn) qaToggleBtn.addEventListener('click', function () {
-      if (!qaBarEl) return;
-      qaBarEl.hidden = !qaBarEl.hidden;
-      qaToggleBtn.classList.toggle('is-active', !qaBarEl.hidden);
-      if (!qaBarEl.hidden) { try { qaInput.focus(); } catch (e) { } }
+      var nextOpen = !qaBarEl.classList.contains('is-open');
+      setQaBarOpen(nextOpen);
+      if (nextOpen) {
+        try { qaInput.focus({ preventScroll: true }); } catch (e) { try { qaInput.focus(); } catch (e2) { } }
+      }
     });
     if (qaSendBtn) qaSendBtn.addEventListener('click', function () { sendFollowUp(); });
     if (qaInput) qaInput.addEventListener('keydown', function (e) {
