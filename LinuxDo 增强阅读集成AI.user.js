@@ -405,7 +405,7 @@
     .ldp-ai-content pre{background:var(--primary-very-low,#f6f8fa);
       padding:14px;border-radius:8px;overflow-x:auto;margin:.6em 0;}
     .ldp-ai-content pre code{background:none;color:inherit;padding:0;font-size:inherit;}
-    .ldp-ai-content table{border-collapse:collapse;width:100%;margin:.6em 0;}
+    .ldp-ai-content table{display:block;overflow-x:auto;max-width:100%;border-collapse:collapse;margin:.6em 0;}
     .ldp-ai-content th,.ldp-ai-content td{border:1px solid var(--primary-low,#f0f0f0);
       padding:8px 10px;text-align:left;}
     .ldp-ai-content th{background:var(--primary-very-low,#fafafa);font-weight:600;}
@@ -3332,6 +3332,10 @@
       if (cancelled) return;
       if (index < text.length) {
         index = Math.min(index + step, text.length);
+        if (index < text.length) {
+          const c = text.charCodeAt(index - 1);
+          if (c >= 0xD800 && c <= 0xDBFF) index++;
+        }
         element.innerHTML = aiMarkdown.render(text.substring(0, index));
         rafId = requestAnimationFrame(type);
       } else {
@@ -3611,6 +3615,7 @@
     var toastTimer = 0;          // 轻提示自动淡出定时器
     var toastHideTimer = 0;      // 淡出后再置 hidden
     var aiAbortController = null; // 当前 AI 请求的中止控制器
+    var copyTimer = 0;            // 「已复制！」恢复定时器
 
     function updateButtonUI() {
       btn.classList.remove('is-loading', 'is-done', 'is-error');
@@ -3668,7 +3673,17 @@
       hideToast();
       updateButtonUI();
     }
-    function hidePanel() { aiOverlay.hidden = true; }
+    function hidePanel() {
+      aiOverlay.hidden = true;
+      // 收起面板时停止打字机动画，已生成则直接出终稿
+      if (cancelTypeWriter) {
+        cancelTypeWriter();
+        cancelTypeWriter = null;
+        if (state === 'done' && summaryText) {
+          aiContent.innerHTML = aiMarkdown.render(summaryText);
+        }
+      }
+    }
 
     function renderLoadingInPanel(msg) {
       aiContent.innerHTML = '<div class="ldp-ai-loading"><div class="ldp-ai-spinner"></div><span>' + msg +
@@ -3780,6 +3795,8 @@
       clearTimeout(toastHideTimer);
       toastTimer = 0;
       if (cancelTypeWriter) { cancelTypeWriter(); cancelTypeWriter = null; }
+      clearTimeout(copyTimer);
+      copyTimer = 0;
       aiToast.classList.remove('show');
       // 随阅读弹窗关闭一并清理 AI 设置弹窗
       var setOverlayEl = document.querySelector('.ldp-ai-set-overlay');
@@ -3812,10 +3829,14 @@
       if (!summaryText) { alert('总结内容尚未生成。'); return; }
       navigator.clipboard.writeText(summaryText).then(function () {
         var span = aiCopy.querySelector('span');
-        var orig = span.textContent;
+        clearTimeout(copyTimer);
         span.textContent = '已复制！';
         span.style.color = '#52c41a';
-        setTimeout(function () { span.textContent = orig; span.style.color = ''; }, 2000);
+        copyTimer = setTimeout(function () {
+          span.textContent = '复制';
+          span.style.color = '';
+          copyTimer = 0;
+        }, 2000);
       }).catch(function () { alert('复制失败'); });
     });
 
