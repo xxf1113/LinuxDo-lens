@@ -1,11 +1,12 @@
 # LinuxDo 增强阅读 + AI 总结 — Agent 交接文档
 
 > 更新时间：2026-12-29  
-> 交接版本：`v1.6.13`（文件 3764 行，约 174 KB）  
+> 交接版本：`v1.6.20`（文件 3827 行，约 176 KB）  
 > 仓库：`D:\APP\LinuxDo增强阅读+AI总结`  
 > 远程：`https://github.com/xxf1113/LinuxDo-lens.git`  
 > 分支：`main`（本地与 `origin/main` 一致）  
-> 当前提交：`a3b9f07 文档: 重写交接文档至 v1.6.13，补充后台 AI 总结、底栏对齐、Boost Enter 与测试说明`（文档变更随后续提交可能前移，以 `git log -1` 为准）
+> 当前提交：见 `git log -1`；发布以 tag `v1.6.20` + GitHub Release 为准
+
 
 ---
 
@@ -32,7 +33,7 @@
 | `LinuxDo 增强阅读集成AI.user.js` | 生产主文件，增强阅读 + AI 总结 | 当前唯一需要维护的功能文件 |
 | `LinuxDo 增强阅读.txt` | 增强阅读独立版历史参考源码 | 不是构建产物，不会自动同步主文件 |
 | `AI网页内容总结.txt` | AI 总结独立版历史参考源码 | 同上 |
-| `README.md` | 用户说明、功能表、技术架构、更新日志 | 已同步至 `v1.6.13`（更新日志含 `v1.6.11`～`v1.6.13`，仓库结构主脚本版本号已更新） |
+| `README.md` | 用户说明、功能表、技术架构、更新日志 | 已同步至 `v1.6.20`（更新日志含 `v1.6.11`～`v1.6.20`，仓库结构主脚本版本号已更新） |
 | `AGENTS.md` | Agent 工作规则 | 每次改文件后自动 `git add` / `commit` / `push`；提交信息简体中文；推送失败必须如实报告 |
 | `AGENT_HANDOFF.md` | 本文档 | 架构与开发交接 |
 | `.zcode/plans/plan-sess_10e81cc9-...md` | 早期「AI 总结全量抓取评论方案」计划稿 | 已被 git 跟踪，仅作历史记录，勿当规范 |
@@ -73,7 +74,7 @@ https://raw.githubusercontent.com/xxf1113/LinuxDo-lens/main/LinuxDo%20%E5%A2%9E%
 1. **增强阅读模块**（约 18–2966 行）：样式、弹窗 UI、数据加载、渲染、交互、已读追踪、用户名片桥接、楼层导航。
 2. **AI 总结模块**（约 2967–3763 行）：配置与模板、内容提取、API 调用、Markdown 渲染、状态机与设置面板，通过 `window.__LDP_AI__.initAISummary(overlay, ctx)` 接入阅读弹窗。
 
-### 4.1 模块索引（v1.6.13 行号）
+### 4.1 模块索引（v1.6.20 行号）
 
 | 行号 | 模块 | 说明 |
 |---|---|---|
@@ -485,13 +486,13 @@ node --check "LinuxDo 增强阅读集成AI.user.js"
 node -e "const s=require('fs').readFileSync('LinuxDo 增强阅读集成AI.user.js','utf8'); const m=s.match(/const AI_SP = '([^']+)'/); console.log(m[1].length)"
 ```
 
-当前基线：`node --check` 通过、`@version 1.6.13`、`AI_SP` 5380、总行数 3764。
+当前基线：`node --check` 通过、`@version 1.6.20`、`AI_SP` 5380、总行数 3827。
 
 ### 10.2 外部模拟测试（不在仓库内）
 
 目录：`D:\APP\Codex Desktop\TG帖子总结\ldp-preview\`
 
-| 文件 | 作用 | 最近结果（v1.6.13） |
+| 文件 | 作用 | 最近结果（v1.6.20） |
 |---|---|---|
 | `usercard-harness.cjs` | 生成 `usercard-harness.html`：注入真实用户脚本 + mock 原生名片卡 | 生成成功 |
 | `usercard-harness.html` | 阅读弹窗 + 原生名片全套模拟回归 | **15 PASS / 0 FAIL** |
@@ -601,6 +602,11 @@ git push
 
 | 提交 | 日期 | 内容 |
 |---|---|---|
+| `v1.6.20` | 2026-12-29 | 发布版本：版本号升至 `1.6.20`，README / 交接文档同步，GitHub Release 附带 `.user.js` 安装包 |
+| `5a1f84e` | 2026-12-29 | 修复: 消除 XSS 与监听器泄漏，完善请求中止、名片交互及正文防裁切 |
+| `50d88c4` | 2026-12-29 | 修复: 隐藏阅读弹窗内容区横向滚动条 |
+| `8eb38c7` | 2026-12-29 | 功能: 回复框支持 Ctrl+Enter 快捷发送 |
+| `88f5ce1` | 2026-12-29 | 文档: README 同步至 v1.6.13 并更新交接文档状态 |
 | `a3b9f07` | 2026-12-24 | 文档: 重写交接文档至 v1.6.13 |
 | `1e60f7b` | 2026-12-19 | 修复: Boost 输入框支持按 Enter 发送；`v1.6.13` |
 | `2ae57b6` | 2026-12-16 | 修复: 对齐 AI 总结底栏控件并修复总结风格下拉框回显问题；`v1.6.12` |
