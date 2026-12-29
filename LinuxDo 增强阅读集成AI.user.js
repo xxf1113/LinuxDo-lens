@@ -56,7 +56,23 @@
     .ldp-overlay.is-open .ldp-modal{opacity:1;transform:translateY(0) scale(1);}
     .ldp-overlay.is-closing .ldp-modal{opacity:0;transform:translateY(6px) scale(.985);
       transition:opacity .13s ease-in,transform .13s ease-in;}
-    @media (prefers-reduced-motion:reduce){.ldp-overlay,.ldp-modal{transition:none!important;transform:none!important;}}
+    @media (prefers-reduced-motion:reduce){.ldp-overlay,.ldp-modal{transition:none!important;transform:none!important;}
+      .ldp-aurora::before,.ldp-aurora::after,.ldp-sk::after{animation:none!important;}
+      .ldp-aurora.hide,.ldp-loadmask.hide{transition:none!important;}}
+    /* 顶部流动极光微光带（加载态） */
+    .ldp-aurora{position:absolute;top:0;left:0;right:0;height:48px;z-index:12;
+      pointer-events:none;opacity:1;transition:opacity .22s ease-out;}
+    .ldp-aurora.hide{opacity:0;}
+    .ldp-aurora::before{content:"";position:absolute;top:0;left:0;right:0;height:2.5px;
+      background:linear-gradient(90deg,#38bdf8,#3b82f6,#6366f1,#a855f7,#38bdf8);
+      background-size:200% 100%;animation:ldp-aurora-flow 1.8s linear infinite;}
+    .ldp-aurora::after{content:"";position:absolute;top:0;left:0;right:0;height:44px;
+      background:linear-gradient(90deg,#38bdf8,#3b82f6,#6366f1,#a855f7,#38bdf8);
+      background-size:200% 100%;filter:blur(16px);opacity:.22;
+      -webkit-mask-image:linear-gradient(to bottom,#000 0%,transparent 100%);
+      mask-image:linear-gradient(to bottom,#000 0%,transparent 100%);
+      animation:ldp-aurora-flow 1.8s linear infinite;}
+    @keyframes ldp-aurora-flow{0%{background-position:0% 50%;}100%{background-position:200% 50%;}}
     .ldp-header{display:flex;align-items:center;gap:10px;padding:18px 28px 14px;
       border-bottom:1px solid color-mix(in srgb,var(--primary) 8%,transparent);}
     .ldp-title{margin:0;font-size:18px;font-weight:700;line-height:1.4;
@@ -80,6 +96,8 @@
     @media (max-width:720px){
       .ldp-header{padding:14px 18px 12px;}
       .ldp-body{padding:14px 18px 20px;}
+      .ldp-loadmask{padding:14px 18px 20px;}
+      .ldp-sk-comment.is-nested{margin-left:24px;padding-left:12px;}
     }
 
     /* 楼层滑动跳转条（仿 L 站原生） */
@@ -158,13 +176,17 @@
     .ldp-loadmask{position:absolute;inset:0;z-index:5;
       padding:18px 36px 28px;overflow:hidden;
       background:var(--secondary,#fff);color:inherit;}
-    .ldp-loadmask.hide{opacity:0;pointer-events:none;transition:opacity .25s ease;}
+    .ldp-loadmask::after{content:"";position:absolute;left:0;right:0;bottom:0;
+      height:96px;pointer-events:none;
+      background:linear-gradient(to bottom,transparent,var(--secondary,#fff));}
+    .ldp-loadmask.hide{opacity:0;pointer-events:none;transition:opacity .22s ease-out;}
     .ldp-sk{position:relative;overflow:hidden;border-radius:6px;
-      background:var(--primary-low,#e9e9e9);}
+      background:var(--primary-low,#e9e9e9);
+      background:color-mix(in srgb,var(--primary) 8%,transparent);}
     .ldp-sk::after{content:"";position:absolute;inset:0;
       transform:translateX(-100%);
-      background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);
-      animation:ldp-shimmer 1.2s infinite;}
+      background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--secondary,#fff) 58%,transparent),transparent);
+      animation:ldp-shimmer 1.45s cubic-bezier(.4,0,.2,1) infinite;}
     @keyframes ldp-shimmer{100%{transform:translateX(100%);}}
     .ldp-sk-title{height:18px;width:55%;border-radius:6px;
       display:inline-block;vertical-align:middle;}
@@ -173,12 +195,17 @@
     .ldp-sk-head{display:flex;align-items:center;gap:10px;margin:12px 0 10px;}
     .ldp-sk-avatar{width:32px;height:32px;border-radius:50%;flex:none;}
     .ldp-sk-line{height:12px;}
-    .ldp-sk-w30{width:30%;}.ldp-sk-w40{width:40%;}.ldp-sk-w60{width:60%;}
-    .ldp-sk-w80{width:80%;}.ldp-sk-w90{width:90%;}.ldp-sk-w100{width:100%;}
+    .ldp-sk-w20{width:20%;}.ldp-sk-w30{width:30%;}.ldp-sk-w40{width:40%;}.ldp-sk-w50{width:50%;}
+    .ldp-sk-w60{width:60%;}.ldp-sk-w70{width:70%;}.ldp-sk-w80{width:80%;}.ldp-sk-w90{width:90%;}
+    .ldp-sk-w92{width:92%;}.ldp-sk-w100{width:100%;}
     .ldp-sk-para .ldp-sk-line{margin-bottom:8px;}
+    .ldp-sk-section{height:11px;width:64px;border-radius:4px;margin:0 0 16px;}
     .ldp-sk-divider{height:1px;background:var(--primary-low,#e0e0e0);margin:16px 0 12px;}
     .ldp-sk-comment{display:flex;gap:10px;margin-bottom:18px;}
     .ldp-sk-comment .ldp-sk-avatar{width:28px;height:28px;}
+    .ldp-sk-comment.is-nested{margin-left:38px;padding-left:14px;
+      border-left:2px solid color-mix(in srgb,var(--primary) 10%,transparent);}
+    .ldp-sk-comment.is-nested .ldp-sk-avatar{width:24px;height:24px;}
     .ldp-sk-cbody{flex:1;}
 
     /* 楼主帖区块 */
@@ -2287,17 +2314,43 @@
     </div>
     <div class="ldp-sk-para">
       <div class="ldp-sk ldp-sk-line ldp-sk-w100"></div>
-      <div class="ldp-sk ldp-sk-line ldp-sk-w90"></div>
+      <div class="ldp-sk ldp-sk-line ldp-sk-w92"></div>
       <div class="ldp-sk ldp-sk-line ldp-sk-w80"></div>
       <div class="ldp-sk ldp-sk-line ldp-sk-w60"></div>
     </div>
     <div class="ldp-sk-divider"></div>
+    <div class="ldp-sk ldp-sk-section"></div>
     <div class="ldp-sk-comment">
       <div class="ldp-sk ldp-sk-avatar"></div>
       <div class="ldp-sk-cbody ldp-sk-para">
         <div class="ldp-sk ldp-sk-line ldp-sk-w30"></div>
         <div class="ldp-sk ldp-sk-line ldp-sk-w90"></div>
+        <div class="ldp-sk ldp-sk-line ldp-sk-w70"></div>
+      </div>
+    </div>
+    <div class="ldp-sk-comment is-nested">
+      <div class="ldp-sk ldp-sk-avatar"></div>
+      <div class="ldp-sk-cbody ldp-sk-para">
+        <div class="ldp-sk ldp-sk-line ldp-sk-w20"></div>
+        <div class="ldp-sk ldp-sk-line ldp-sk-w80"></div>
+        <div class="ldp-sk ldp-sk-line ldp-sk-w50"></div>
+      </div>
+    </div>
+    <div class="ldp-sk-comment">
+      <div class="ldp-sk ldp-sk-avatar"></div>
+      <div class="ldp-sk-cbody ldp-sk-para">
+        <div class="ldp-sk ldp-sk-line ldp-sk-w30"></div>
+        <div class="ldp-sk ldp-sk-line ldp-sk-w100"></div>
+        <div class="ldp-sk ldp-sk-line ldp-sk-w92"></div>
         <div class="ldp-sk ldp-sk-line ldp-sk-w60"></div>
+      </div>
+    </div>
+    <div class="ldp-sk-comment">
+      <div class="ldp-sk ldp-sk-avatar"></div>
+      <div class="ldp-sk-cbody ldp-sk-para">
+        <div class="ldp-sk ldp-sk-line ldp-sk-w20"></div>
+        <div class="ldp-sk ldp-sk-line ldp-sk-w90"></div>
+        <div class="ldp-sk ldp-sk-line ldp-sk-w50"></div>
       </div>
     </div>`;
 
@@ -2330,6 +2383,7 @@
     overlay.className = 'ldp-overlay';
     overlay.innerHTML = `
       <div class="ldp-modal">
+        <div class="ldp-aurora" aria-hidden="true"></div>
         <div class="ldp-header">
           <div style="flex:1">
             <h2 class="ldp-title"><span class="ldp-sk ldp-sk-title"></span></h2>
@@ -2427,6 +2481,23 @@
     const upSentinel = overlay.querySelector('.ldp-up-sentinel');
     const downSentinel = overlay.querySelector('.ldp-down-sentinel');
     const maskEl = overlay.querySelector('.ldp-loadmask');
+    const auroraEl = overlay.querySelector('.ldp-aurora');
+    let loadingHidden = false;
+    const hideLoadingUI = (immediate = false) => {
+      if (loadingHidden) return;
+      loadingHidden = true;
+      if (immediate || reduceMotion) {
+        if (auroraEl) auroraEl.remove();
+        if (maskEl) maskEl.remove();
+        return;
+      }
+      if (auroraEl) auroraEl.classList.add('hide');
+      if (maskEl) maskEl.classList.add('hide');
+      setTimeout(() => {
+        if (auroraEl) auroraEl.remove();
+        if (maskEl) maskEl.remove();
+      }, 260);
+    };
     const loadingTip = overlay.querySelector('.ldp-loading-tip');
     const loadUpTip = overlay.querySelector('.ldp-load-up-tip');
     const loadDownTip = overlay.querySelector('.ldp-load-down-tip');
@@ -2695,8 +2766,7 @@
           ctx.tracker.observe(opNode);
 
           // 立即移除骨架屏
-          maskEl.classList.add('hide');
-          setTimeout(() => maskEl.remove(), 300);
+          hideLoadingUI(false);
 
           // 绑定底部操作栏
           fOpenLink.href = `${BASE}/t/${topicId}`;
@@ -2925,7 +2995,7 @@
 
         } catch (e) {
           if (e && e.name === 'AbortError') return;
-          if (maskEl) maskEl.remove();
+          hideLoadingUI(true);
           body.innerHTML = `<div class="ldp-error">加载失败：${esc(e.message)}</div>`;
         }
 
@@ -2996,8 +3066,7 @@
         ctx.tracker.observe(opNode);
 
         // 立即移除骨架屏
-        maskEl.classList.add('hide');
-        setTimeout(() => maskEl.remove(), 300);
+        hideLoadingUI(false);
 
         // 绑定底部操作栏
         fOpenLink.href = `${BASE}/t/${topicId}`;
@@ -3119,7 +3188,7 @@
 
       } else if (nestedResponse.flat_topic) {
         // 服务器返回扁平流（私有话题等）：移除骨架屏并给出原帖直达入口
-        if (maskEl) maskEl.remove();
+        hideLoadingUI(true);
         body.innerHTML = `<div class="ldp-error">此话题暂不支持树形阅读视图，<a href="${escAttr(`${BASE}/t/${topicId}`)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">点击在新标签页打开原帖</a></div>`;
         return;
       } else {
@@ -3135,7 +3204,7 @@
         return;
       }
       // 加载失败，显示错误
-      if (maskEl) maskEl.remove();
+      hideLoadingUI(true);
       body.innerHTML = `<div class="ldp-error">加载失败：${esc(err.message)}</div>`;
     }
   }
