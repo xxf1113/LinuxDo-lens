@@ -1569,18 +1569,33 @@
       const likeBtn = e.target.closest('.ldp-like');
       if (likeBtn && !likeBtn.disabled) {
         const countEl = likeBtn.querySelector('.ldp-like-count'), acted = likeBtn.dataset.acted === '1';
+        const modalEl = modal;
+        const fLikeBtn = postNumber === 1 ? modalEl.querySelector('.ldp-f-like') : null;
+        const fLikePrevDisabled = fLikeBtn ? fLikeBtn.disabled : null;
         likeBtn.disabled = true;
+        if (fLikeBtn) fLikeBtn.disabled = true;
         try {
+          let nextCount = +countEl.textContent;
           if (!acted) {
             await apiSend(`${BASE}/post_actions`, 'POST', { id: postId, post_action_type_id: 2, flag_topic: false });
-            likeBtn.classList.add('liked'); likeBtn.dataset.acted = '1';
-            countEl.textContent = (+countEl.textContent) + 1;
+            nextCount += 1;
           } else {
             await apiSend(`${BASE}/post_actions/${postId}?post_action_type_id=2`, 'DELETE');
-            likeBtn.classList.remove('liked'); likeBtn.dataset.acted = '0';
-            countEl.textContent = Math.max(0, (+countEl.textContent) - 1);
+            nextCount = Math.max(0, nextCount - 1);
           }
-        } catch (err) { alert('操作失败：' + err.message); } finally { likeBtn.disabled = false; }
+          if (postNumber === 1) {
+            syncOpLikeUI(modalEl, !acted, nextCount);
+          } else {
+            likeBtn.classList.toggle('liked', !acted);
+            likeBtn.dataset.acted = acted ? '0' : '1';
+            countEl.textContent = nextCount;
+          }
+        } catch (err) {
+          alert('操作失败：' + err.message);
+        } finally {
+          likeBtn.disabled = false;
+          if (fLikeBtn) fLikeBtn.disabled = fLikePrevDisabled === null ? false : fLikePrevDisabled;
+        }
         return;
       }
 
@@ -1671,6 +1686,7 @@
         const box = sendBtn.closest('.ldp-replybox'),
             textarea = box.querySelector('textarea'),
             raw = textarea.value.trim();
+        if (textarea.classList.contains('uploading')) { alert('图片正在上传中，请稍后再发送'); return; }
         if (!raw) return;
         if (raw.length < 16) { alert('帖子必须至少为16个字符'); return; }
         sendBtn.disabled = true;
@@ -1776,27 +1792,56 @@
     });
   }
 
+  // 统一同步底部点赞按钮与 1 楼正文点赞按钮的状态与计数
+  function syncOpLikeUI(modalEl, liked, count) {
+    if (!modalEl) return;
+    const fBtn = modalEl.querySelector('.ldp-f-like');
+    const fCount = modalEl.querySelector('.ldp-f-like-count');
+    if (fBtn) {
+      fBtn.classList.toggle('liked', !!liked);
+      fBtn.dataset.acted = liked ? '1' : '0';
+      if (fCount) fCount.textContent = count;
+    }
+    const opLike = modalEl.querySelector('.ldp-topic .ldp-post[data-post-number="1"] > .ldp-actions > .ldp-like');
+    if (opLike) {
+      opLike.classList.toggle('liked', !!liked);
+      opLike.dataset.acted = liked ? '1' : '0';
+      const opCount = opLike.querySelector('.ldp-like-count');
+      if (opCount) opCount.textContent = count;
+    }
+  }
+
   function bindFooterLike(btn, countEl, opPost) {
     if (!opPost) { btn.disabled = true; return; }
     const { count, acted, canAct } = likeInfo(opPost);
-    let liked = acted;
+    btn.dataset.acted = acted ? '1' : '0';
     countEl.textContent = count;
-    btn.classList.toggle('liked', liked);
+    btn.classList.toggle('liked', !!acted);
     btn.disabled = !(canAct || acted);
     btn.addEventListener('click', async () => {
       if (btn.disabled) return;
+      const modalEl = btn.closest('.ldp-modal');
+      const curActed = btn.dataset.acted === '1';
+      const opLikeEl = modalEl ? modalEl.querySelector('.ldp-topic .ldp-post[data-post-number="1"] > .ldp-actions > .ldp-like') : null;
+      const opLikePrevDisabled = opLikeEl ? opLikeEl.disabled : null;
       btn.disabled = true;
+      if (opLikeEl) opLikeEl.disabled = true;
       try {
-        if (!liked) {
+        let nextCount = +countEl.textContent;
+        if (!curActed) {
           await apiSend(`${BASE}/post_actions`, 'POST', { id: opPost.id, post_action_type_id: 2, flag_topic: false });
-          liked = true; btn.classList.add('liked');
-          countEl.textContent = (+countEl.textContent) + 1;
+          nextCount += 1;
         } else {
           await apiSend(`${BASE}/post_actions/${opPost.id}?post_action_type_id=2`, 'DELETE');
-          liked = false; btn.classList.remove('liked');
-          countEl.textContent = Math.max(0, (+countEl.textContent) - 1);
+          nextCount = Math.max(0, nextCount - 1);
         }
-      } catch (err) { alert('操作失败：' + err.message); } finally { btn.disabled = false; }
+        syncOpLikeUI(modalEl, !curActed, nextCount);
+      } catch (err) {
+        alert('操作失败：' + err.message);
+      } finally {
+        btn.disabled = false;
+        if (opLikeEl) opLikeEl.disabled = opLikePrevDisabled === null ? false : opLikePrevDisabled;
+      }
     });
   }
 
@@ -2069,6 +2114,7 @@
       if (!dragging) return;
       event.preventDefault();
       const rect = track.getBoundingClientRect();
+      if (!rect.height) return;
       const navRect = nav.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
       lastTargetFloor = floorFromRatio(ratio);
@@ -2080,7 +2126,7 @@
       tip.classList.add('show');
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (event) => {
       if (!dragging) return;
       dragging = false;
       suppressClick = true;
@@ -2089,6 +2135,11 @@
       tip.classList.remove('show');
       document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('pointercancel', onPointerUp);
+      if (event && event.type === 'pointercancel') {
+        paint(currentFloor);
+        return;
+      }
       navigateToFloor(lastTargetFloor);
     };
 
@@ -2102,12 +2153,14 @@
       tip.classList.add('show');
       document.addEventListener('pointermove', onPointerMove);
       document.addEventListener('pointerup', onPointerUp);
+      document.addEventListener('pointercancel', onPointerUp);
     });
 
     nav.addEventListener('click', (event) => {
       if (suppressClick) { suppressClick = false; return; }
       if (event.target.closest('.ldp-slider-thumb')) return;
       const rect = track.getBoundingClientRect();
+      if (!rect.height) return;
       const ratio = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
       navigateToFloor(floorFromRatio(ratio));
     });
@@ -2142,6 +2195,7 @@
         clearTimeout(geometryTimer);
         document.removeEventListener('pointermove', onPointerMove);
         document.removeEventListener('pointerup', onPointerUp);
+        document.removeEventListener('pointercancel', onPointerUp);
       },
     };
   }
@@ -3652,6 +3706,12 @@
       toastTimer = 0;
       if (cancelTypeWriter) { cancelTypeWriter(); cancelTypeWriter = null; }
       aiToast.classList.remove('show');
+      // 随阅读弹窗关闭一并清理 AI 设置弹窗
+      var setOverlayEl = document.querySelector('.ldp-ai-set-overlay');
+      if (setOverlayEl) {
+        if (typeof setOverlayEl._ldpClose === 'function') setOverlayEl._ldpClose();
+        else setOverlayEl.remove();
+      }
     }
     overlay.ldpAiCleanup = cleanup;
 
@@ -3739,7 +3799,10 @@
           '</div>' +
           '<div class="ldp-ai-set-group">' +
             '<label>API Key <span style="font-size:12px;opacity:.6;">（留空则使用内置 AI）</span></label>' +
-            '<input type="text" id="ldp-ai-api-key" placeholder="留空使用内置 AI">' +
+            '<div class="ldp-ai-set-row">' +
+              '<input type="text" id="ldp-ai-api-key" autocomplete="off" placeholder="留空使用内置 AI" style="flex:1;min-width:0;">' +
+              '<button type="button" class="ldp-ai-key-clear" style="padding:6px 12px;border:1px solid var(--primary-low,#d9d9d9);border-radius:6px;cursor:pointer;font-size:13px;height:32px;background:var(--secondary,#fff);color:var(--primary-medium,#595959);flex:none;">清空</button>' +
+            '</div>' +
           '</div>' +
           '<div class="ldp-ai-set-group">' +
             '<label>模型</label>' +
@@ -3844,25 +3907,41 @@
         showSettingsDialog();
       });
 
-      // API Key 输入框处理
+      // API Key 输入框处理（保持 type="text" + ● 掩码，避免触发浏览器密码保存）
+      var keyClearBtn = setOverlay.querySelector('.ldp-ai-key-clear');
       apiKeyInput.addEventListener('focus', function () {
         if (apiKeyInput.dataset.realValue) {
-          apiKeyInput.dataset.wasSet = '1';
+          apiKeyInput.dataset.prevValue = apiKeyInput.dataset.realValue;
+          apiKeyInput.dataset.dirty = '0';
           apiKeyInput.value = '';
-          apiKeyInput.dataset.realValue = '';
         }
+      });
+      apiKeyInput.addEventListener('input', function () {
+        apiKeyInput.dataset.dirty = '1';
       });
       apiKeyInput.addEventListener('blur', function () {
         var newVal = apiKeyInput.value.trim();
         if (newVal) {
           apiKeyInput.dataset.realValue = newVal;
           apiKeyInput.value = '●'.repeat(16);
-        } else if (apiKeyInput.dataset.wasSet === '1') {
-          apiKeyInput.dataset.realValue = aiLoadConfig().API_KEY || '';
-          apiKeyInput.value = apiKeyInput.dataset.realValue ? '●'.repeat(16) : '';
+        } else if (apiKeyInput.dataset.dirty === '1') {
+          apiKeyInput.dataset.realValue = '';
+          apiKeyInput.value = '';
+        } else if (apiKeyInput.dataset.prevValue) {
+          apiKeyInput.dataset.realValue = apiKeyInput.dataset.prevValue;
+          apiKeyInput.value = '●'.repeat(16);
         }
-        delete apiKeyInput.dataset.wasSet;
+        delete apiKeyInput.dataset.prevValue;
+        delete apiKeyInput.dataset.dirty;
       });
+      if (keyClearBtn) {
+        keyClearBtn.addEventListener('click', function () {
+          apiKeyInput.value = '';
+          apiKeyInput.dataset.realValue = '';
+          delete apiKeyInput.dataset.prevValue;
+          delete apiKeyInput.dataset.dirty;
+        });
+      }
 
       // 预设提示词
       templateSelect.addEventListener('change', function (e) {
