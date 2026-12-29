@@ -1,11 +1,11 @@
 # LinuxDo 增强阅读 + AI 总结 — Agent 交接文档
 
 > 更新时间：2026-12-29  
-> 交接版本：`v1.6.50`（文件 4147 行，约 187 KB）  
+> 交接版本：`v1.6.60`（文件 4614 行，约 211 KB）  
 > 仓库：`D:\APP\LinuxDo增强阅读+AI总结`  
 > 远程：`https://github.com/xxf1113/LinuxDo-lens.git`  
 > 分支：`main`（本地与 `origin/main` 一致）  
-> 当前提交：见 `git log -1`；最新发布为 tag `v1.6.50` + GitHub Release（`v1.6.40` 之后的弹窗动画改动已随本次发布归档）
+> 当前提交：见 `git log -1`；最新发布为 tag `v1.6.60` + GitHub Release（`v1.6.50` 之后的加载态极光 / 骨架屏、上一篇下一篇、AI 追问与顶栏无框图标改动已随本次发布归档）
 
 
 ---
@@ -33,7 +33,7 @@
 | `LinuxDo 增强阅读集成AI.user.js` | 生产主文件，增强阅读 + AI 总结 | 当前唯一需要维护的功能文件 |
 | `LinuxDo 增强阅读.txt` | 增强阅读独立版历史参考源码 | 不是构建产物，不会自动同步主文件 |
 | `AI网页内容总结.txt` | AI 总结独立版历史参考源码 | 同上 |
-| `README.md` | 用户说明、功能表、技术架构、更新日志 | 已同步至 `v1.6.50`（更新日志含 `v1.6.11`～`v1.6.50`，仓库结构主脚本版本号已更新） |
+| `README.md` | 用户说明、功能表、技术架构、更新日志 | 已同步至 `v1.6.60`（更新日志含 `v1.6.11`～`v1.6.60`，仓库结构主脚本版本号已更新） |
 | `AGENTS.md` | Agent 工作规则 | 每次改文件后自动 `git add` / `commit` / `push`；提交信息简体中文；推送失败必须如实报告 |
 | `AGENT_HANDOFF.md` | 本文档 | 架构与开发交接 |
 | `.zcode/plans/plan-sess_10e81cc9-...md` | 早期「AI 总结全量抓取评论方案」计划稿 | **已从 Git 索引移除并加入 `.gitignore`**（保留本地文件），仅作历史记录，勿当规范 |
@@ -72,52 +72,53 @@ https://raw.githubusercontent.com/xxf1113/LinuxDo-lens/main/LinuxDo%20%E5%A2%9E%
 
 主文件由两个大 IIFE 组成：
 
-1. **增强阅读模块**（约 18–2966 行）：样式、弹窗 UI、数据加载、渲染、交互、已读追踪、用户名片桥接、楼层导航。
-2. **AI 总结模块**（约 2967–3763 行）：配置与模板、内容提取、API 调用、Markdown 渲染、状态机与设置面板，通过 `window.__LDP_AI__.initAISummary(overlay, ctx)` 接入阅读弹窗。
+1. **增强阅读模块**（约 18–3451 行）：样式、弹窗 UI、数据加载、渲染、交互、已读追踪、用户名片桥接、楼层导航、上一篇/下一篇切换。
+2. **AI 总结模块**（约 3453–4613 行）：配置与模板、内容提取、API 调用、Markdown 渲染、状态机与设置面板、本帖追问（`askFollowUpQuestion` / `sendFollowUp`），通过 `window.__LDP_AI__.initAISummary(overlay, ctx)` 接入阅读弹窗。
 
-### 4.1 模块索引（v1.6.50 行号）
+### 4.1 模块索引（v1.6.60 行号）
 
 | 行号 | 模块 | 说明 |
 |---|---|---|
-| 36 | `1. 样式` | 全部弹窗、楼层、Boost、灯箱、AI 面板 CSS（120–141 为 AI 底栏按钮多状态样式） |
-| 355 | `AI 总结面板` 样式 | `.ldp-ai-overlay`、`.ldp-ai-footer`（409 起，控件 30px 对齐）、`.ldp-ai-toast`（452 起） |
-| 475 | AI 设置弹窗样式 | `.ldp-ai-set-overlay`（z-index 2147483500） |
-| 517 | 原生名片层级提升 CSS | `body.ldp-open` 下把 `#user-card` / `.fk-d-menu[data-identifier="usercard"]` 提到 2147483520，cloak 到 2147483510 |
-| 530 | `applySavedFontSize` | 读取 `LDP_FONT_SIZE`（12–24），写入 `--ldp-font-size` |
-| 547 | `2. 工具函数` | `esc`、`escAttr`、`getUserProfileUrl`、`renderAvatarHtml`、`ICONS`（538） |
-| 569 | `2.7 原生用户名片桥接` | 重点模块，见第 6 节 |
-| 731 | `fmtTime` / `csrfToken` / `fetchJSON` / `apiSend` / `ensureMe` | 通用请求与站点会话 |
-| 787 | `2.5 嵌套树 API 封装` | `fetchNestedTree`、`fetchAllTopicPosts`、`fetchNestedChildren`、`fetchAllNestedChildren`、`indexTree`、`indexPostsByNumber`、`likeInfo` |
-| 899 | `2.5 通知链接解析` | `parseTopicHref` |
-| 919 | `2.6 Boosts 气泡渲染辅助` | `renderBoosts` |
-| 935 | `3. 单图灯箱` | `openLightbox`、`resolveOriginalSrc`、`activateVideoPlaceholder` |
-| 993 | `4. 已读追踪器` | `createReadTracker` |
-| 1070 | `6. 树形递归渲染` | `renderNestedTree`、`renderLoadMoreButton` |
-| 1120 | `7. 楼层归位（扁平流降级用）` | `attachPost` |
-| 1150 | `7. 渲染单条` | `renderPost`，主楼 / 评论 / 楼中楼共用 |
-| 1248 | `7.1 KaTeX 公式渲染` | `loadAsset`、`loadKatex`、`renderMath` |
-| 1340 | `8. 回复框` | `ensureReplyBox` |
-| 1356 | `图片粘贴上传` | `uploadImage`、`insertAtCursor`、`bindPasteEvent` |
-| 1403 | `9. 加载剩余子回复` | `loadAllChildren` |
-| 1472 | `9. 楼层归位辅助` | `reflowPending` |
-| 1493 | `10. 事件委托` | `bindActions`（含 1697 行 Boost 输入框 Enter 发送） |
-| 1709 | `12. 收藏` | `bindBookmark`、`bindFooterLike`、`updateCommentsHeader` |
-| 1760 | `13. 定位` | `waitForScrollEnd`、`resolveTargetPostNumber`、`fetchPostForLocate`、`ensurePostPlacement`、`expandTargetAncestorChain`、`locatePost`、`createFloorNavigator`（1917） |
-| 2099 | `SKELETON_HTML` | 骨架屏模板 |
-| 2120 | `14. 弹窗主体` | `openModal`（2135），生命周期、骨架屏、底栏、AI 面板挂载、双向懒加载、`onEsc` |
-| 2932 | `15. 拦截标题/通知点击` | 列表页/搜索/通知入口 |
-| 2967 | AI 模块开始 | `PROMPT_TEMPLATES`（2972）、`LEGACY_DEFAULT_PROMPT`（2986）、`AI_DEFAULT_CONFIG`（2989） |
-| 2998 | `normalizePromptText` / `matchPromptTemplateTitle` | 提示词 ↔ 模板名匹配（3002） |
-| 3014 | `AI_BASE_URL` / `AI_SP` | 内置 AI 端点与压缩系统提示词（3015） |
-| 3018 | AI 配置管理 | `aiLoadConfig`、`aiSaveConfig`、`aiGetAllConfigs`、`aiApplyConfig`、`aiSaveConfigAs`、`aiDeleteConfig` |
-| 3075 | `shouldUseBuiltinAI` / `decodeAIPrompt` | API_KEY 为空走内置 AI；`AI_SP` 经 XOR + `DecompressionStream('deflate')` 解码 |
-| 3107 | `aiMarkdown` / `aiTypeWriter` | `markdown-it` 渲染；打字机返回 `cancel()` |
-| 3140 | 内容提取 | `getModalContent`、`htmlToText`、`buildTopicContent`（3186，单条截断 1000 字、评论总上限 150000 字） |
-| 3231 | `aiRequestJSON` | 统一 `GM.xmlHttpRequest` 30 秒超时，Promise 必然 settle |
-| 3270 | `summarizeTopic` | 纯异步，只返回总结文本，不写 DOM |
-| 3309 | `estimateTokens` / `formatTokenCount` | Token 估算与格式化 |
-| 3329 | `initAISummary` | 每弹窗独立状态机、底栏按钮、轻提示胶囊、设置弹窗（3565） |
-| 3762 | `window.__LDP_AI__` | 阅读模块调用 AI 模块的桥 |
+| 37 | `1. 样式` | 全部弹窗、楼层、Boost、灯箱、AI 面板 CSS；含 `.ldp-aurora` 极光带（64 起）、骨架屏 `.ldp-sk*`（112 起）、`.ldp-ai-qa-*` 追问栏（465 起，481 为 Grid 抽屉） |
+| 407 | `AI 总结面板` 样式 | `.ldp-ai-overlay`、`.ldp-ai-footer`（520 起，控件 30px 对齐）、`.ldp-ai-toast`（567 起） |
+| 589 | AI 设置弹窗样式 | `.ldp-ai-set-overlay`（590，z-index 2147483500） |
+| 632 | 原生名片层级提升 CSS | `body.ldp-open` 下把 `#user-card` / `.fk-d-menu[data-identifier="usercard"]` 提到 2147483520，cloak 到 2147483510 |
+| 645 | `applySavedFontSize` | 读取 `LDP_FONT_SIZE`（12–24），写入 `--ldp-font-size`（`ICONS` 在 653） |
+| 662 | `2. 工具函数` | `esc`（663）、`escAttr`（665）、`getUserProfileUrl`（667）、`renderAvatarHtml`（672） |
+| 684 | `2.7 原生用户名片桥接` | 重点模块，见第 6 节 |
+| 846 | `fmtTime` / `fetchJSON` / `apiSend` / `ensureMe` | 通用请求与站点会话（864 / 874 / 906） |
+| 924 | `2.5 嵌套树 API 封装` | `fetchNestedTree`（931）、`fetchAllTopicPosts`（944）、`fetchNestedChildren`（984）、`fetchAllNestedChildren`、`indexTree`（1024）、`indexPostsByNumber`（1034）、`likeInfo`（1044） |
+| 1049 | `2.5 通知链接解析` | `parseTopicHref`（1058） |
+| 1069 | `2.6 Boosts 气泡渲染辅助` | `renderBoosts`（1070） |
+| 1085 | `3. 单图灯箱` | `openLightbox`（1086）、`resolveOriginalSrc`、`activateVideoPlaceholder` |
+| 1144 | `4. 已读追踪器` | `createReadTracker`（1145） |
+| 1241 | `6. 树形递归渲染` | `renderNestedTree`（1249）、`renderLoadMoreButton`（1282） |
+| 1293 | `7. 楼层归位（扁平流降级用）` | `attachPost`（1294） |
+| 1326 | `7. 渲染单条` | `renderPost`（1334），主楼 / 评论 / 楼中楼共用 |
+| 1426 | `7.1 公式渲染（KaTeX）` | `loadAsset`、`loadKatex`（1463）、`renderMath`（1489） |
+| 1523 | `8. 回复框` | `ensureReplyBox`（1524） |
+| 1539 | `图片粘贴上传` | `uploadImage`（1540）、`insertAtCursor`、`bindPasteEvent`（1557） |
+| 1593 | `9. 加载剩余子回复` | `loadAllChildren`（1601） |
+| 1673 | `9. 楼层归位辅助` | `reflowPending`（1679） |
+| 1695 | `10. 事件委托` | `bindActions`（1696） |
+| 1941 | `12. 收藏` | `bindBookmark`（1942）、`bindFooterLike`（1981）、`updateCommentsHeader`（2015） |
+| 2021 | `13. 定位` | `waitForScrollEnd`（2022）、`resolveTargetPostNumber`（2045）、`fetchPostForLocate`（2061）、`ensurePostPlacement`（2074）、`expandTargetAncestorChain`（2099）、`locatePost`（2135）、`createFloorNavigator`（2180） |
+| 2385 | `SKELETON_HTML` | 层次楼中楼骨架屏模板 |
+| 2432 | `14. 弹窗主体` | `openModal`（2447），生命周期、骨架屏、极光带、底栏、AI 面板挂载、双向懒加载；`hideLoadingUI`（2585）、`navigateTopic`（2632）、`collectTopicNavList`（3395）、`onKeydown` |
+| 3416 | `15. 拦截标题/通知点击` | 列表页/搜索/通知入口，收集导航上下文 `navCtx` |
+| 3453 | AI 模块开始 | `PROMPT_TEMPLATES`（3468）、`LEGACY_DEFAULT_PROMPT`（3482）、`AI_DEFAULT_CONFIG`（3485） |
+| 3494 | `normalizePromptText` / `matchPromptTemplateTitle` | 提示词 ↔ 模板名匹配（3498） |
+| 3510 | `AI_BASE_URL` / `AI_SP` | 内置 AI 端点（3510）与压缩系统提示词（3511） |
+| 3514 | AI 配置管理 | `aiLoadConfig`、`aiSaveConfig`（3532）、`aiGetAllConfigs`（3540）、`aiApplyConfig`（3544）、`aiSaveConfigAs`（3551）、`aiDeleteConfig`（3557） |
+| 3571 | `shouldUseBuiltinAI` / `decodeAIPrompt` | API_KEY 为空走内置 AI；`AI_SP` 经 XOR + `DecompressionStream('deflate')` 解码（3577） |
+| 3603 | `aiMarkdown` / `aiTypeWriter` | `markdown-it` 渲染；打字机返回 `cancel()`（3620） |
+| 3654 | `aiShowError` / 内容提取 | `aiShowError`（3654）、`getModalContent`（3659）、`htmlToText`（3691）、`buildTopicContent`（3712，单条截断 1000 字、评论总上限 150000 字） |
+| 3757 | `aiRequestJSON` | 统一 `GM.xmlHttpRequest` 30 秒超时，Promise 必然 settle |
+| 3815 | `summarizeTopic` | 纯异步，只返回总结文本，不写 DOM |
+| 3860 | 本帖追问 | `QA_SYSTEM_PROMPT`（3860）、`askFollowUpQuestion`（3862） |
+| 3935 | `estimateTokens` / `formatTokenCount` | Token 估算与格式化（3935 / 3946） |
+| 3955 | `initAISummary` | 每弹窗独立状态机、底栏按钮、轻提示胶囊、追问抽屉；内含 `setQaBarOpen`（3969）、`startSummarize`（4102）、`sendFollowUp`（4215）、`cleanup`（4291）、`showSettingsDialog`（4387） |
+| 4612 | `window.__LDP_AI__` | 阅读模块调用 AI 模块的桥 |
 
 行号会随改动漂移，优先用函数名 / 注释锚点搜索。
 
@@ -125,30 +126,36 @@ https://raw.githubusercontent.com/xxf1113/LinuxDo-lens/main/LinuxDo%20%E5%A2%9E%
 
 | 函数 | 行号 | 作用 |
 |---|---:|---|
-| `esc` / `escAttr` | 548 / 550 | HTML 转义 / 属性转义 |
-| `getUserProfileUrl` | 552 | 构造 `/u/<username>`，过滤空用户名和「未知」 |
-| `renderAvatarHtml` | 557 | 统一生成头像 `<a data-user-card>` + `<img>` |
-| `getUserCardEl` | 577 | 探测当前可见的原生名片 |
-| `cleanupUserCardProxy` | 593 | 清理代理锚点与定时器 |
-| `closeUserCard` | 603 | 关闭原生名片并清理代理 |
-| `tryTriggerUserCardOnHost` | 624 | 在指定宿主容器派发代理点击 |
-| `openNativeUserCard` | 680 | 多容器探测、兜底新标签页、3 秒后检查 |
-| `fetchNestedTree` | 794 | `GET /n/-/{topicId}.json?sort=old` |
-| `fetchAllTopicPosts` | 807 | AI 总结全量抓取（`/t/{id}.json` + `post_ids[]` 分批补拉） |
-| `fetchAllNestedChildren` | 844 | 分页拉取某楼全部直接子回复 |
-| `parseTopicHref` | 908 | 解析 topicId 与 targetPostNumber |
-| `renderBoosts` | 920 | Boost 气泡头像与内容 |
-| `openLightbox` | 936 | 原图灯箱 |
-| `createReadTracker` | 994 | IntersectionObserver + timings 上报 |
-| `renderNestedTree` | 1078 | 递归渲染楼中楼 |
-| `renderPost` | 1158 | 单楼层 HTML（已删除占位也在内） |
-| `bindActions` | 1494 | 弹窗内点击（+ 1697 keydown）事件委托总入口 |
-| `createFloorNavigator` | 1917 | 右侧竖排楼层导航胶囊 |
-| `openModal` | 2135 | 阅读弹窗生命周期、Esc 优先级、关闭清理 |
-| `initAISummary` | 3329 | AI 面板、状态机、缓存、设置弹窗 |
-| `startSummarize` | 3432 | 后台总结主流程（内部函数） |
-| `cleanup` | 3513 | 弹窗关闭清理（`overlay.ldpAiCleanup`） |
-| `showSettingsDialog` | 3565 | AI 设置弹窗（配置管理、字体大小、模板） |
+| `esc` / `escAttr` | 663 / 665 | HTML 转义 / 属性转义 |
+| `getUserProfileUrl` | 667 | 构造 `/u/<username>`，过滤空用户名和「未知」 |
+| `renderAvatarHtml` | 672 | 统一生成头像 `<a data-user-card>` + `<img>` |
+| `getUserCardEl` | 692 | 探测当前可见的原生名片 |
+| `cleanupUserCardProxy` | 708 | 清理代理锚点与定时器 |
+| `closeUserCard` | 718 | 关闭原生名片并清理代理 |
+| `tryTriggerUserCardOnHost` | 739 | 在指定宿主容器派发代理点击 |
+| `openNativeUserCard` | 795 | 多容器探测、兜底新标签页、3 秒后检查 |
+| `fetchNestedTree` | 931 | `GET /n/-/{topicId}.json?sort=old` |
+| `fetchAllTopicPosts` | 944 | AI 总结全量抓取（`/t/{id}.json` + `post_ids[]` 分批补拉，最多 3 并发） |
+| `fetchAllNestedChildren` | 994 | 分页拉取某楼全部直接子回复 |
+| `parseTopicHref` | 1058 | 解析 topicId 与 targetPostNumber |
+| `renderBoosts` | 1070 | Boost 气泡头像与内容 |
+| `openLightbox` | 1086 | 原图灯箱 |
+| `createReadTracker` | 1145 | IntersectionObserver + timings 上报 |
+| `renderNestedTree` | 1249 | 递归渲染楼中楼 |
+| `renderPost` | 1334 | 单楼层 HTML（已删除占位也在内） |
+| `bindActions` | 1696 | 弹窗内点击事件委托总入口 |
+| `createFloorNavigator` | 2180 | 右侧竖排楼层导航胶囊 |
+| `openModal` | 2447 | 阅读弹窗生命周期、Esc 优先级、关闭清理 |
+| `hideLoadingUI` | 2585 | 统一移除极光带 + 骨架屏（`immediate` 直接移除） |
+| `navigateTopic` | 2632 | 列表页上一篇 / 下一篇切换 |
+| `collectTopicNavList` | 3395 | 从当前列表页收集同页帖子顺序 |
+| `askFollowUpQuestion` | 3862 | 本帖上下文追问（携带总结与历史问答） |
+| `initAISummary` | 3955 | AI 面板、状态机、缓存、设置弹窗 |
+| `setQaBarOpen` | 3969 | 追问输入栏抽屉开合（`is-open` + `aria-hidden`） |
+| `startSummarize` | 4102 | 后台总结主流程（内部函数） |
+| `sendFollowUp` | 4215 | 发送追问并流式渲染回答 |
+| `cleanup` | 4291 | 弹窗关闭清理（`overlay.ldpAiCleanup`） |
+| `showSettingsDialog` | 4387 | AI 设置弹窗（配置管理、字体大小、模板） |
 
 ---
 
@@ -487,13 +494,13 @@ node --check "LinuxDo 增强阅读集成AI.user.js"
 node -e "const s=require('fs').readFileSync('LinuxDo 增强阅读集成AI.user.js','utf8'); const m=s.match(/const AI_SP = '([^']+)'/); console.log(m[1].length)"
 ```
 
-当前基线：`node --check` 通过、`@version 1.6.50`、`AI_SP` 5380、总行数 4147。
+当前基线：`node --check` 通过、`@version 1.6.60`、`AI_SP` 5380、总行数 4614。
 
 ### 10.2 外部模拟测试（不在仓库内）
 
 目录：`D:\APP\Codex Desktop\TG帖子总结\ldp-preview\`
 
-| 文件 | 作用 | 最近结果（v1.6.50） |
+| 文件 | 作用 | 最近结果（v1.6.60） |
 |---|---|---|
 | `usercard-harness.cjs` | 生成 `usercard-harness.html`：注入真实用户脚本 + mock 原生名片卡 | 生成成功 |
 | `usercard-harness.html` | 阅读弹窗 + 原生名片全套模拟回归 | **15 PASS / 0 FAIL** |
@@ -603,6 +610,12 @@ git push
 
 | 提交 | 日期 | 内容 |
 |---|---|---|
+| `v1.6.60` | 2026-12-29 | 发布版本：版本号升至 `1.6.60`，汇总 `v1.6.50` 之后的加载态极光带与层次骨架屏、列表页上一篇/下一篇导航、本帖上下文 AI 追问、追问栏底栏按钮与 Grid 抽屉动画、顶栏无框纯图标按钮，README / 交接文档同步，GitHub Release 附带 `.user.js` 安装包 |
+| `c838692` | 2026-12-29 | UI: 阅读弹窗顶栏按钮升级为无框纯图标 + 竖线分隔 |
+| `59682bb` | 2026-12-29 | UI: 追问输入栏改为 Grid 抽屉滑出与微上浮淡入动画 |
+| `2534d35` | 2026-12-29 | UI: 追问栏改为底栏按钮折叠切换，修正追问输入框与发送按钮对齐 |
+| `8954ef8` | 2026-12-29 | 功能: 列表页上一篇/下一篇无缝切换，AI 总结支持本帖上下文追问 |
+| `1a87ec5` | 2026-12-29 | UI: 加载态升级为顶部流动极光微光带与层次楼中楼骨架屏 |
 | `v1.6.50` | 2026-12-29 | 发布版本：版本号升至 `1.6.50`，新增阅读弹窗打开 / 关闭微缩放淡入淡出动画与 `close(options)` 防重入，README / 交接文档同步，GitHub Release 附带 `.user.js` 安装包 |
 | `e0dec5c` | 2026-12-29 | UI: 阅读弹窗加入微缩放淡入淡出动画，关闭防重入并支持平滑退场 |
 | `v1.6.40` | 2026-12-29 | 发布版本：版本号升至 `1.6.40`，汇总 6 项性能优化（楼层导航遍历与观察器过滤、打字机渲染节流、全量抓帖有界并发、正文解析去重、树渲染 Fragment、按需 KaTeX），README / 交接文档同步，GitHub Release 附带 `.user.js` 安装包 |
