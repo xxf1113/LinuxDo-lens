@@ -23,6 +23,7 @@
   const READ_THRESHOLD = 1500;
   const FLUSH_INTERVAL = 5000;
   let ME_USERNAME = null;
+  let mePromiseInFlight = null;
 
   // --- 嵌套树 API 状态管理 ---
   const idToPost = new Map();     // postId → post 数据（混合索引）
@@ -775,17 +776,37 @@
       opt.body = new URLSearchParams(params).toString();
     }
     const res = await fetch(url, opt);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const errData = await res.json();
+        if (errData && Array.isArray(errData.errors) && errData.errors.length) {
+          detail = errData.errors.join('；');
+        } else if (errData && typeof errData.error === 'string') {
+          detail = errData.error;
+        }
+      } catch (e) { }
+      throw new Error(detail ? `HTTP ${res.status}：${detail}` : `HTTP ${res.status}`);
+    }
     return res.json().catch(() => ({}));
   }
 
   async function ensureMe() {
     if (ME_USERNAME !== null) return ME_USERNAME;
-    try {
-      const s = await fetchJSON(`${BASE}/session/current.json`);
-      ME_USERNAME = (s.current_user && s.current_user.username) || '';
-    } catch (e) { ME_USERNAME = ''; }
-    return ME_USERNAME;
+    if (mePromiseInFlight) return mePromiseInFlight;
+    mePromiseInFlight = (async () => {
+      try {
+        const s = await fetchJSON(`${BASE}/session/current.json`);
+        ME_USERNAME = (s.current_user && s.current_user.username) || '';
+        return ME_USERNAME;
+      } catch (e) {
+        // 失败时不写入 ME_USERNAME，保持 null 以便下次重试
+        return '';
+      } finally {
+        mePromiseInFlight = null;
+      }
+    })();
+    return mePromiseInFlight;
   }
 
   /* ============ 2.5 嵌套树 API 封装 ============ */
@@ -1252,7 +1273,7 @@
       <div class="ldp-boosts-list">${boostsHtml}</div>
       <div class="ldp-boost-input-wrap">
         <input type="text" class="ldp-boost-input" maxlength="50"
-          placeholder="Boost ${esc(p.username)}… (最多16字符)">
+          placeholder="Boost ${escAttr(p.username)}… (最多16字符)">
         <button class="ldp-boost-submit" title="发送">✓</button>
         <button class="ldp-boost-cancel" title="取消">×</button>
       </div>
@@ -1381,7 +1402,7 @@
     const username = (post.querySelector(':scope > .ldp-post-head .ldp-user')?.textContent || '').replace(/^@/, '');
     box = document.createElement('div');
     box.className = 'ldp-replybox';
-    box.innerHTML = `<textarea placeholder="回复 @${esc(username)} … (最少16个字符，Ctrl+Enter 发送)"></textarea><button type="button" class="ldp-send" title="Ctrl+Enter 发送">发送</button><span class="ldp-reply-tip">✓ 已发送</span>`;
+    box.innerHTML = `<textarea placeholder="回复 @${escAttr(username)} … (最少16个字符，Ctrl+Enter 发送)"></textarea><button type="button" class="ldp-send" title="Ctrl+Enter 发送">发送</button><span class="ldp-reply-tip">✓ 已发送</span>`;
     const textarea = box.querySelector('textarea');
     bindPasteEvent(textarea);
     const actions = post.querySelector(':scope > .ldp-actions');
@@ -3042,7 +3063,7 @@
       } else if (nestedResponse.flat_topic) {
         // 服务器返回扁平流（私有话题等）：移除骨架屏并给出原帖直达入口
         if (maskEl) maskEl.remove();
-        body.innerHTML = `<div class="ldp-error">此话题暂不支持树形阅读视图，<a href="${esc(`${BASE}/t/${topicId}`)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">点击在新标签页打开原帖</a></div>`;
+        body.innerHTML = `<div class="ldp-error">此话题暂不支持树形阅读视图，<a href="${escAttr(`${BASE}/t/${topicId}`)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">点击在新标签页打开原帖</a></div>`;
         return;
       } else {
         throw new Error('服务器返回数据格式异常');

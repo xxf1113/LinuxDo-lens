@@ -1,11 +1,11 @@
 # LinuxDo 增强阅读 + AI 总结 — Agent 交接文档
 
 > 更新时间：2026-12-29  
-> 交接版本：`v1.6.20`（文件 3904 行，约 178 KB；`main` 上另有未发版的 6 项修复）  
+> 交接版本：`v1.6.20`（文件 4057 行，约 183 KB；`main` 上另有未发版的多批修复）  
 > 仓库：`D:\APP\LinuxDo增强阅读+AI总结`  
 > 远程：`https://github.com/xxf1113/LinuxDo-lens.git`  
 > 分支：`main`（本地与 `origin/main` 一致）  
-> 当前提交：见 `git log -1`；最新发布为 tag `v1.6.20` + GitHub Release（`1.6.20` 之后 `main` 继续积累修复，未改版本号）
+> 当前提交：见 `git log -1`；最新发布为 tag `v1.6.20` + GitHub Release（`1.6.20` 之后 `main` 持续积累修复，未改版本号）
 
 
 ---
@@ -487,7 +487,7 @@ node --check "LinuxDo 增强阅读集成AI.user.js"
 node -e "const s=require('fs').readFileSync('LinuxDo 增强阅读集成AI.user.js','utf8'); const m=s.match(/const AI_SP = '([^']+)'/); console.log(m[1].length)"
 ```
 
-当前基线：`node --check` 通过、`@version 1.6.20`、`AI_SP` 5380、总行数 3904。
+当前基线：`node --check` 通过、`@version 1.6.20`、`AI_SP` 5380、总行数 4057。
 
 ### 10.2 外部模拟测试（不在仓库内）
 
@@ -603,8 +603,13 @@ git push
 
 | 提交 | 日期 | 内容 |
 |---|---|---|
-| `v1.6.20` | 2026-12-29 | 发布版本：版本号升至 `1.6.20`，README / 交接文档同步，GitHub Release 附带 `.user.js` 安装包 |
+| `v1.6.20` | 2026-12-29 | 发布版本：版本号升至 `1.6.20`，README / 交接文档同步，GitHub Release 附带 `.user.js` 安装包；随后 `main` 持续积累下列未发版修复 |
 | `57fb3f6` | 2026-12-29 | 修复: 放行修饰键点击、中止 AI 请求并统一清理观察器与灯箱；新增 `.gitignore` 忽略 `.zcode/` |
+| `ea26d04` | 2026-12-29 | 修复: AI Key 清空切回内置 AI、1 楼点赞状态同步、上传中拦截发送、滑块除零与 pointercancel、关闭弹窗清理 AI 设置 |
+| `f6c9039` | 2026-12-29 | 修复: 嵌套树收藏状态、AI 链接新标签页安全打开、自定义 API 前置校验、子回复加载与 KaTeX 资源健壮性 |
+| `087c90d` | 2026-12-29 | 修复: 主贴截断上限（20000 字）、flat_topic 提示与骨架屏清理、loadMoreRoots 索引、loadDown/Up 过期保护、emoji 与灯箱文本清洗 |
+| `b916505` | 2026-12-29 | 修复: 超长帖已读追踪与高亮判定、定位模式底栏提示与错误态、上行加载高度补偿同步、attachPost 节点映射兜底 |
+| （本次） | 2026-12-29 | 修复: apiSend 透出 Discourse 错误详情、ensureMe 失败不缓存空串并并发去重、属性位统一 escAttr；交接文档同步 |
 | `5a1f84e` | 2026-12-29 | 修复: 消除 XSS 与监听器泄漏，完善请求中止、名片交互及正文防裁切 |
 | `50d88c4` | 2026-12-29 | 修复: 隐藏阅读弹窗内容区横向滚动条 |
 | `8eb38c7` | 2026-12-29 | 功能: 回复框支持 Ctrl+Enter 快捷发送 |
