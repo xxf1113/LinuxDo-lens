@@ -39,14 +39,24 @@
   style.textContent = `
     .ldp-overlay{position:fixed;inset:0;z-index:2147483000;display:flex;
       align-items:center;justify-content:center;background:rgba(15,23,42,.42);
-      -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);}
+      -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+      opacity:0;transition:opacity .16s ease-out;}
+    .ldp-overlay.is-open{opacity:1;}
+    .ldp-overlay.is-closing{opacity:0;pointer-events:none;transition:opacity .13s ease-in;}
     .ldp-modal{position:relative;display:flex;flex-direction:column;
       width:90%;max-width:1000px;height:90vh;
       border-radius:16px;overflow:hidden;
       border:1px solid color-mix(in srgb,var(--primary) 8%,transparent);
       font-size:var(--ldp-font-size,16px);
       line-height:1.65;background:var(--secondary,#fff);color:var(--primary,#222);
-      box-shadow:0 20px 60px rgba(15,23,42,.18),0 4px 16px rgba(15,23,42,.06);}
+      box-shadow:0 20px 60px rgba(15,23,42,.18),0 4px 16px rgba(15,23,42,.06);
+      opacity:0;transform:translateY(10px) scale(.985);
+      transition:opacity .18s cubic-bezier(.16,1,.3,1),transform .18s cubic-bezier(.16,1,.3,1);
+      will-change:transform,opacity;}
+    .ldp-overlay.is-open .ldp-modal{opacity:1;transform:translateY(0) scale(1);}
+    .ldp-overlay.is-closing .ldp-modal{opacity:0;transform:translateY(6px) scale(.985);
+      transition:opacity .13s ease-in,transform .13s ease-in;}
+    @media (prefers-reduced-motion:reduce){.ldp-overlay,.ldp-modal{transition:none!important;transform:none!important;}}
     .ldp-header{display:flex;align-items:center;gap:10px;padding:18px 28px 14px;
       border-bottom:1px solid color-mix(in srgb,var(--primary) 8%,transparent);}
     .ldp-title{margin:0;font-size:18px;font-weight:700;line-height:1.4;
@@ -2307,8 +2317,9 @@
    *   阶段 2：解析 stream → 计算窗口 → 加载评论（后台进行）
    */
   async function openModal(topicId, targetPostNumber) {
+    const replacing = !!CURRENT_OVERLAY;
     if (CURRENT_OVERLAY) {
-      if (typeof CURRENT_OVERLAY.ldpClose === 'function') CURRENT_OVERLAY.ldpClose();
+      if (typeof CURRENT_OVERLAY.ldpClose === 'function') CURRENT_OVERLAY.ldpClose({ immediate: true });
       else CURRENT_OVERLAY.remove();
       CURRENT_OVERLAY = null;
     }
@@ -2396,6 +2407,13 @@
         </div>
       </div>`;
     document.body.appendChild(overlay);
+    const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (replacing || reduceMotion) {
+      overlay.classList.add('is-open');
+    } else {
+      void overlay.offsetWidth;
+      overlay.classList.add('is-open');
+    }
     CURRENT_OVERLAY = overlay;
     document.body.classList.add('ldp-open');
     const isStale = () => abortController.signal.aborted || CURRENT_OVERLAY !== overlay;
@@ -2436,7 +2454,10 @@
       fetchAllTopicPosts: (onProgress) => fetchAllTopicPosts(topicId, onProgress, abortController.signal),
     };
 
-    const close = () => {
+    let closed = false;
+    const close = (options) => {
+      if (closed) return;
+      closed = true;
       closeUserCard();
       abortController.abort(); // 取消所有进行中的请求
       observers.forEach((io) => { try { io.disconnect(); } catch (e) { } });
@@ -2449,12 +2470,21 @@
       tracker.stop();
       floorNavigator.destroy();
       if (overlay.ldpAiCleanup) overlay.ldpAiCleanup();
-      overlay.remove();
       if (CURRENT_OVERLAY === overlay) CURRENT_OVERLAY = null;
       document.removeEventListener('keydown', onEsc, true);
       window.removeEventListener('resize', onResize);
-      if (!document.querySelector('.ldp-overlay')) {
-        document.body.classList.remove('ldp-open');
+      if ((options && options.immediate) || reduceMotion) {
+        overlay.remove();
+        if (!document.querySelector('.ldp-overlay:not(.is-closing)')) {
+          document.body.classList.remove('ldp-open');
+        }
+      } else {
+        overlay.classList.remove('is-open');
+        overlay.classList.add('is-closing');
+        if (!document.querySelector('.ldp-overlay:not(.is-closing)')) {
+          document.body.classList.remove('ldp-open');
+        }
+        setTimeout(() => { overlay.remove(); }, 140);
       }
     };
     function onEsc(e) {
@@ -2476,7 +2506,7 @@
       }
       close();
     }
-    overlay.querySelector('.ldp-close').addEventListener('click', close);
+    overlay.querySelector('.ldp-close').addEventListener('click', () => close());
     overlay.addEventListener('click', (e) => {
       if (e.target !== overlay) return;
       const wasOpen = ucCardOpenAtPointerDown;
