@@ -116,7 +116,7 @@
 
 ```
 .
-├── LinuxDo 增强阅读集成AI.user.js   # 主油猴脚本（v1.6.20，增强阅读 + AI 总结集成版，推荐安装）
+├── LinuxDo 增强阅读集成AI.user.js   # 主油猴脚本（v1.6.30，增强阅读 + AI 总结集成版，推荐安装）
 ├── LinuxDo 增强阅读.txt              # 增强阅读独立版历史源码（v1.4.0，不含 AI）
 ├── AI网页内容总结.txt                # AI 网页内容总结独立版历史源码（v2.9）
 ├── README.md                         # 项目说明文档
@@ -152,17 +152,21 @@
 
 ## 更新日志
 
+### v1.6.30
+
+- 本次发布汇总 `v1.6.20` 之后 `main` 上积累的全部修复（无新增功能，`@version` 升至 `1.6.30`）
+- 安全与稳定性：全局标题点击拦截放行 Ctrl/Cmd/Shift/Alt 与中键点击；AI 请求真正中止底层 `GM.xmlHttpRequest` 并静默忽略 `AbortError`；`IntersectionObserver`、灯箱与 AI 设置弹窗随阅读弹窗关闭统一清理；已读追踪限制休眠 `delta` 并为 `flush()` 加并发锁；`bindPasteEvent` 用引用计数管理 `.uploading` 且占位符带序号防冲突
+- AI 总结：修复 API Key 清空后无法切回内置 AI（新增「清空」按钮与 `prevValue`/`dirty` 判定）；自定义 API 缺失 URL / 模型时给出前置提示；AI 面板内所有链接与正文外链统一新标签页安全打开（`noopener noreferrer`）；主贴截断上限放宽至 20000 字；修复「复制」按钮连点卡死；打字机切分保护 Emoji 代理对、收起面板即停动画出终稿；宽表格支持横向滚动；`buildTopicContent` 清洗 emoji 与灯箱尺寸文本
+- 阅读体验：楼层滑块除零保护与 `pointercancel` 清理、1 楼点赞与底栏点赞状态双向同步、图片上传中禁止发送回复、上行加载高度补偿改为同步执行、`attachPost` / `loadMoreRoots` / `loadAllChildren` / `reflowPending` 节点映射与索引加固、超长帖已读判定与定位高亮放宽
+- 健壮性：`apiSend` 透出 Discourse 错误详情、`ensureMe` 失败不再缓存空串并做并发去重、属性位统一 `escAttr`、KaTeX 资源加载去重与失败清理、`flat_topic` 不再卡骨架屏而是给出原帖链接
+- 仓库卫生：新增 `.gitignore` 忽略 `.zcode/`，并将 `.zcode/` 从 Git 索引移除
+
 ### v1.6.20
 
 - 发布版本：内置 AI 编码串长度校验（5380）与 `node --check` 语法校验通过
 - 修复：消除 AI 面板 XSS 与设置弹窗键盘监听器泄漏，完善请求中止、名片交互及正文防裁切
 - 修复：隐藏阅读弹窗内容区横向滚动条
 - 功能：回复框支持 `Ctrl/Cmd + Enter` 快捷发送
-
-### 未发布修复（main 分支积累，版本号仍为 v1.6.20）
-
-- 安全与稳定性修复（6 项）：全局标题点击拦截放行 Ctrl/Cmd/Shift/Alt 与中键点击，交回浏览器原生新标签页打开；AI 请求真正中止底层 `GM.xmlHttpRequest` 并静默忽略 `AbortError`；`IntersectionObserver` 与灯箱随弹窗关闭统一销毁；已读追踪钳制切后台/休眠 `delta` 并为 `flush()` 加并发锁；`bindPasteEvent` 用引用计数管理 `.uploading` 且占位符带序号防冲突；灯箱挂载 `ldpClose` 便于外部清理
-- 仓库卫生：新增 `.gitignore` 忽略 `.zcode/`，并将 `.zcode/` 从 Git 索引移除
 
 ### v1.6.13
 

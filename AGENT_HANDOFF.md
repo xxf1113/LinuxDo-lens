@@ -1,11 +1,11 @@
 # LinuxDo 增强阅读 + AI 总结 — Agent 交接文档
 
 > 更新时间：2026-12-29  
-> 交接版本：`v1.6.20`（文件 4084 行，约 184 KB；`main` 上另有未发版的多批修复）  
+> 交接版本：`v1.6.30`（文件 4084 行，约 184 KB）  
 > 仓库：`D:\APP\LinuxDo增强阅读+AI总结`  
 > 远程：`https://github.com/xxf1113/LinuxDo-lens.git`  
 > 分支：`main`（本地与 `origin/main` 一致）  
-> 当前提交：见 `git log -1`；最新发布为 tag `v1.6.20` + GitHub Release（`1.6.20` 之后 `main` 持续积累修复，未改版本号）
+> 当前提交：见 `git log -1`；最新发布为 tag `v1.6.30` + GitHub Release（`v1.6.20` 之后 `main` 上的全部修复已随本次发布归档）
 
 
 ---
@@ -33,7 +33,7 @@
 | `LinuxDo 增强阅读集成AI.user.js` | 生产主文件，增强阅读 + AI 总结 | 当前唯一需要维护的功能文件 |
 | `LinuxDo 增强阅读.txt` | 增强阅读独立版历史参考源码 | 不是构建产物，不会自动同步主文件 |
 | `AI网页内容总结.txt` | AI 总结独立版历史参考源码 | 同上 |
-| `README.md` | 用户说明、功能表、技术架构、更新日志 | 已同步至 `v1.6.20`（更新日志含 `v1.6.11`～`v1.6.20`，仓库结构主脚本版本号已更新） |
+| `README.md` | 用户说明、功能表、技术架构、更新日志 | 已同步至 `v1.6.30`（更新日志含 `v1.6.11`～`v1.6.30`，仓库结构主脚本版本号已更新） |
 | `AGENTS.md` | Agent 工作规则 | 每次改文件后自动 `git add` / `commit` / `push`；提交信息简体中文；推送失败必须如实报告 |
 | `AGENT_HANDOFF.md` | 本文档 | 架构与开发交接 |
 | `.zcode/plans/plan-sess_10e81cc9-...md` | 早期「AI 总结全量抓取评论方案」计划稿 | **已从 Git 索引移除并加入 `.gitignore`**（保留本地文件），仅作历史记录，勿当规范 |
@@ -75,7 +75,7 @@ https://raw.githubusercontent.com/xxf1113/LinuxDo-lens/main/LinuxDo%20%E5%A2%9E%
 1. **增强阅读模块**（约 18–2966 行）：样式、弹窗 UI、数据加载、渲染、交互、已读追踪、用户名片桥接、楼层导航。
 2. **AI 总结模块**（约 2967–3763 行）：配置与模板、内容提取、API 调用、Markdown 渲染、状态机与设置面板，通过 `window.__LDP_AI__.initAISummary(overlay, ctx)` 接入阅读弹窗。
 
-### 4.1 模块索引（v1.6.20 行号）
+### 4.1 模块索引（v1.6.30 行号）
 
 | 行号 | 模块 | 说明 |
 |---|---|---|
@@ -487,13 +487,13 @@ node --check "LinuxDo 增强阅读集成AI.user.js"
 node -e "const s=require('fs').readFileSync('LinuxDo 增强阅读集成AI.user.js','utf8'); const m=s.match(/const AI_SP = '([^']+)'/); console.log(m[1].length)"
 ```
 
-当前基线：`node --check` 通过、`@version 1.6.20`、`AI_SP` 5380、总行数 4084。
+当前基线：`node --check` 通过、`@version 1.6.30`、`AI_SP` 5380、总行数 4084。
 
 ### 10.2 外部模拟测试（不在仓库内）
 
 目录：`D:\APP\Codex Desktop\TG帖子总结\ldp-preview\`
 
-| 文件 | 作用 | 最近结果（v1.6.20） |
+| 文件 | 作用 | 最近结果（v1.6.30） |
 |---|---|---|
 | `usercard-harness.cjs` | 生成 `usercard-harness.html`：注入真实用户脚本 + mock 原生名片卡 | 生成成功 |
 | `usercard-harness.html` | 阅读弹窗 + 原生名片全套模拟回归 | **15 PASS / 0 FAIL** |
@@ -603,6 +603,7 @@ git push
 
 | 提交 | 日期 | 内容 |
 |---|---|---|
+| `v1.6.30` | 2026-12-29 | 发布版本：版本号升至 `1.6.30`，汇总 `v1.6.20` 之后 `main` 上的全部修复，README / 交接文档同步，GitHub Release 附带 `.user.js` 安装包 |
 | `04aed9d` | 2026-12-29 | 修复: Esc 收起 AI 面板统一走 `hidePanel()`、新建配置名 `trim()` 与 `hasOwnProperty` 查重、`populateForm` 清理 API Key 临时标记 |
 | `0187b67` | 2026-12-29 | 修复: AI 复制按钮防连点卡死、打字机保护 Emoji 代理对并在收起面板时停动画落盘终稿、AI 总结宽表格支持横向滚动 |
 | `6c85d85` | 2026-12-29 | 修复: apiSend 透出 Discourse 错误详情、ensureMe 失败不缓存空串并并发去重、属性位统一 escAttr |
