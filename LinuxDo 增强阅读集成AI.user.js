@@ -836,16 +836,28 @@
     (meta.post_stream.posts || []).forEach(p => postsById.set(p.id, p));
 
     const missing = stream.filter(id => !postsById.has(id));
-    const totalBatches = Math.ceil(missing.length / PAGE_SIZE);
-    for (let i = 0, done = 0; i < missing.length; i += PAGE_SIZE, done++) {
-      if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
-      const batch = missing.slice(i, i + PAGE_SIZE);
-      const qs = batch.map(id => `post_ids[]=${id}`).join('&');
-      const res = await fetchJSON(`${BASE}/t/${topicId}/posts.json?${qs}`, signal);
-      (res.post_stream && res.post_stream.posts || []).forEach(p => postsById.set(p.id, p));
-      if (onProgress) onProgress(done + 1, totalBatches);
+    const batches = [];
+    for (let i = 0; i < missing.length; i += PAGE_SIZE) {
+      batches.push(missing.slice(i, i + PAGE_SIZE));
     }
-
+    const totalBatches = batches.length;
+    let nextIdx = 0;
+    let done = 0;
+    const runWorker = async () => {
+      while (nextIdx < totalBatches) {
+        const batch = batches[nextIdx++];
+        if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        const qs = batch.map(id => `post_ids[]=${id}`).join('&');
+        const res = await fetchJSON(`${BASE}/t/${topicId}/posts.json?${qs}`, signal);
+        (res.post_stream && res.post_stream.posts || []).forEach(p => postsById.set(p.id, p));
+        done++;
+        if (onProgress) onProgress(done, totalBatches);
+      }
+    };
+    const workerCount = Math.min(3, totalBatches);
+    const workers = [];
+    for (let i = 0; i < workerCount; i++) workers.push(runWorker());
+    await Promise.all(workers);
     const posts = Array.from(postsById.values())
       .sort((a, b) => a.post_number - b.post_number);
     return { title: meta.title || '', posts };
@@ -1124,11 +1136,12 @@
    */
   function renderNestedTree(posts, container, ctx, depth = 0) {
     if (!posts || !posts.length) return;
+    const frag = document.createDocumentFragment();
 
     posts.forEach(post => {
       if (ctx.postMap) ctx.postMap.set(post.post_number, post);
       const node = renderPost(post, depth > 0, ctx, depth);
-      container.appendChild(node);
+      frag.appendChild(node);
       ctx.tracker.observe(node);
       ctx.nodeMap.set(post.post_number, node);
 
@@ -1144,6 +1157,7 @@
         renderLoadMoreButton(post, node, remaining, depth);
       }
     });
+    container.appendChild(frag);
   }
 
   /**
@@ -1234,23 +1248,7 @@
     const isME = ME_USERNAME && p.username === ME_USERNAME;
     const time = fmtTime(p.created_at);
 
-    let cooked = p.cooked || '';
-    cooked = (() => {
-      const tmp = document.createElement('div');
-      tmp.innerHTML = cooked;
-      tmp.querySelectorAll('a[href]').forEach((a) => {
-        const href = a.getAttribute('href') || '';
-        const isImageLink = /\.(png|jpe?g|gif|webp|bmp|avif)(\?|#|$)/i.test(href);
-        const isLightbox = a.classList.contains('lightbox');
-        if (!isImageLink && !isLightbox) {
-          if (!a.getAttribute('target')) a.setAttribute('target', '_blank');
-          const prevRel = (a.getAttribute('rel') || '').split(/\s+/).filter(Boolean);
-          ['noopener', 'noreferrer'].forEach((tok) => { if (prevRel.indexOf(tok) === -1) prevRel.push(tok); });
-          a.setAttribute('rel', prevRel.join(' '));
-        }
-      });
-      return tmp.innerHTML;
-    })();
+    const rawCooked = p.cooked || '';
 
     const boostsHtml = renderBoosts(p.boosts || []);
     const canBoost = p.can_boost === true;
@@ -1269,7 +1267,7 @@
         ${time ? `<span class="ldp-time">· ${esc(time)}</span>` : ''}
         <span class="ldp-floor">#${p.post_number}</span>
       </div>
-      <div class="ldp-content">${cooked}</div>
+      <div class="ldp-content"></div>
       <div class="ldp-boosts-list">${boostsHtml}</div>
       <div class="ldp-boost-input-wrap">
         <input type="text" class="ldp-boost-input" maxlength="50"
@@ -1294,7 +1292,22 @@
       <div class="ldp-sub-loading">加载楼中楼中…</div>
       <div class="ldp-sub-actions"><button class="ldp-btn ldp-load-more-replies">展示更多回复 ↓</button></div>
     `;
-    renderMath(node);
+    const contentEl = node.querySelector('.ldp-content');
+    if (contentEl) {
+      contentEl.innerHTML = rawCooked;
+      contentEl.querySelectorAll('a[href]').forEach((a) => {
+        const href = a.getAttribute('href') || '';
+        const isImageLink = /\.(png|jpe?g|gif|webp|bmp|avif)(\?|#|$)/i.test(href);
+        const isLightbox = a.classList.contains('lightbox');
+        if (!isImageLink && !isLightbox) {
+          if (!a.getAttribute('target')) a.setAttribute('target', '_blank');
+          const prevRel = (a.getAttribute('rel') || '').split(/\s+/).filter(Boolean);
+          ['noopener', 'noreferrer'].forEach((tok) => { if (prevRel.indexOf(tok) === -1) prevRel.push(tok); });
+          a.setAttribute('rel', prevRel.join(' '));
+        }
+      });
+    }
+    if (rawCooked && rawCooked.indexOf('math') !== -1) renderMath(node);
     return node;
   }
 
@@ -2074,28 +2087,32 @@
       nav.style.bottom = `${modalRect.bottom - bodyRect.bottom}px`;
     };
 
-    const getRenderedFloors = () => Array.from(
-      scrollRoot.querySelectorAll('.ldp-post[data-post-number]')
-    ).map((node) => Number(node.dataset.postNumber))
-      .filter((floor) => Number.isFinite(floor) && floor >= 1)
-      .filter((floor, index, floors) => floors.indexOf(floor) === index)
-      .sort((a, b) => a - b);
-
     const currentFloorAt = () => {
       if (scrollRoot.scrollTop <= 2) return 1;
       const rootRect = scrollRoot.getBoundingClientRect();
       const probeY = rootRect.top + Math.min(rootRect.height * 0.35, 260);
-      const heads = Array.from(scrollRoot.querySelectorAll('.ldp-post-head'))
-        .map((head) => ({
-          top: head.getBoundingClientRect().top,
-          floor: Number(head.closest('.ldp-post')?.dataset.postNumber),
-        }))
-        .filter((item) => Number.isFinite(item.floor))
-        .sort((a, b) => a.top - b.top);
+      const heads = scrollRoot.querySelectorAll('.ldp-post-head');
       if (!heads.length) return 1;
-      let floor = heads[0].floor;
-      heads.forEach((item) => { if (item.top <= probeY) floor = item.floor; });
-      return floor;
+      let bestTop = -Infinity;
+      let bestFloor = NaN;
+      let firstTop = Infinity;
+      let firstFloor = NaN;
+      for (let i = 0; i < heads.length; i++) {
+        const head = heads[i];
+        const floor = Number(head.closest('.ldp-post')?.dataset.postNumber);
+        if (!Number.isFinite(floor)) continue;
+        const top = head.getBoundingClientRect().top;
+        if (top < firstTop) {
+          firstTop = top;
+          firstFloor = floor;
+        }
+        if (top <= probeY && top > bestTop) {
+          bestTop = top;
+          bestFloor = floor;
+        }
+      }
+      if (Number.isFinite(bestFloor)) return bestFloor;
+      return Number.isFinite(firstFloor) ? firstFloor : 1;
     };
 
     const floorFromRatio = (ratio) => Math.max(
@@ -2132,8 +2149,7 @@
     const updateThumbPosition = () => {
       scrollRaf = 0;
       if (dragging || nav.hidden) return;
-      const renderedFloors = getRenderedFloors();
-      if (!renderedFloors.length) return;
+      if (!scrollRoot.querySelector('.ldp-post[data-post-number]')) return;
       paint(currentFloorAt());
     };
 
@@ -2209,7 +2225,18 @@
     });
 
     scrollRoot.addEventListener('scroll', onScroll, { passive: true });
-    mutationObserver = new MutationObserver(() => {
+    mutationObserver = new MutationObserver((mutations) => {
+      const hasElementChange = mutations.some((m) => {
+        if (!m.addedNodes && !m.removedNodes) return false;
+        const check = (list) => {
+          for (let i = 0; i < list.length; i++) {
+            if (list[i].nodeType === 1) return true;
+          }
+          return false;
+        };
+        return check(m.addedNodes) || check(m.removedNodes);
+      });
+      if (!hasElementChange) return;
       clearTimeout(mutationTimer);
       mutationTimer = setTimeout(() => {
         updateGeometry();
@@ -3324,11 +3351,13 @@
   function aiTypeWriter(element, text, speed, step) {
     if (speed === undefined) speed = 30;
     if (step === undefined) step = 5;
+    const RENDER_INTERVAL = 50;
+    let lastRenderAt = 0;
     let index = 0;
     let rafId = 0;
     let cancelled = false;
     element.innerHTML = '';
-    function type() {
+    function type(now) {
       if (cancelled) return;
       if (index < text.length) {
         index = Math.min(index + step, text.length);
@@ -3336,13 +3365,17 @@
           const c = text.charCodeAt(index - 1);
           if (c >= 0xD800 && c <= 0xDBFF) index++;
         }
-        element.innerHTML = aiMarkdown.render(text.substring(0, index));
-        rafId = requestAnimationFrame(type);
+        const atEnd = index >= text.length;
+        if (lastRenderAt === 0 || atEnd || now - lastRenderAt >= RENDER_INTERVAL) {
+          element.innerHTML = aiMarkdown.render(text.substring(0, index));
+          lastRenderAt = now;
+        }
+        if (!atEnd) rafId = requestAnimationFrame(type);
       } else {
         element.innerHTML = aiMarkdown.render(text);
       }
     }
-    type();
+    rafId = requestAnimationFrame(type);
     return function cancel() {
       cancelled = true;
       cancelAnimationFrame(rafId);
