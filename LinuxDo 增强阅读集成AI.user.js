@@ -220,6 +220,44 @@
     .ldp-sk-comment.is-nested .ldp-sk-avatar{width:24px;height:24px;}
     .ldp-sk-cbody{flex:1;}
 
+    /* 方案 1：居中极简错误引导页（Cloudflare 过盾 / 权限不足 / 普通失败） */
+    .ldp-err-view{min-height:100%;display:flex;flex-direction:column;
+      align-items:center;justify-content:center;text-align:center;
+      padding:36px 20px;box-sizing:border-box;}
+    .ldp-err-icon{width:44px;height:44px;border-radius:12px;display:inline-flex;
+      align-items:center;justify-content:center;margin-bottom:16px;
+      background:color-mix(in srgb,var(--tertiary,#2563eb) 10%,transparent);
+      color:var(--tertiary,#2563eb);}
+    .ldp-err-icon.is-muted{background:color-mix(in srgb,var(--primary) 7%,transparent);
+      color:var(--primary-medium,#6b7280);}
+    .ldp-err-icon.is-danger{background:color-mix(in srgb,#ef4444 10%,transparent);
+      color:#ef4444;}
+    .ldp-err-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;
+      stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block;}
+    .ldp-err-title{margin:0 0 8px;font-size:18px;font-weight:700;line-height:1.35;
+      color:var(--primary,#111827);letter-spacing:-.01em;}
+    .ldp-err-desc{margin:0 0 22px;max-width:420px;font-size:13.5px;line-height:1.6;
+      color:var(--primary-medium,#6b7280);}
+    .ldp-err-actions{display:flex;align-items:center;justify-content:center;
+      gap:10px;flex-wrap:wrap;}
+    .ldp-err-btn{height:36px;padding:0 16px;border-radius:8px;font-size:13.5px;
+      font-weight:500;font-family:inherit;cursor:pointer;display:inline-flex;
+      align-items:center;justify-content:center;text-decoration:none;
+      box-sizing:border-box;
+      transition:opacity .15s,background .15s,color .15s,border-color .15s,transform .1s;}
+    .ldp-err-btn:active{transform:scale(.97);}
+    .ldp-err-btn-primary{border:none;background:var(--primary,#111827);
+      color:var(--secondary,#fff);padding:0 18px;}
+    .ldp-err-btn-primary:hover{opacity:.88;color:var(--secondary,#fff);}
+    .ldp-err-btn-secondary{border:1px solid color-mix(in srgb,var(--primary) 14%,transparent);
+      background:var(--secondary,#fff);color:var(--primary,#111827);}
+    .ldp-err-btn-secondary:hover{background:var(--primary-very-low,#f3f4f6);
+      border-color:color-mix(in srgb,var(--primary) 22%,transparent);
+      color:var(--primary,#111827);}
+    .ldp-err-btn-ghost{border:none;background:transparent;
+      color:var(--primary-medium,#6b7280);padding:0 12px;}
+    .ldp-err-btn-ghost:hover{background:color-mix(in srgb,var(--primary) 6%,transparent);
+      color:var(--primary,#111827);}
     /* 楼主帖区块 */
     .ldp-topic{padding:4px 0 18px;margin-bottom:4px;
       border-bottom:1px solid color-mix(in srgb,var(--primary) 8%,transparent);}
@@ -867,7 +905,30 @@
     };
     if (signal) opt.signal = signal;
     const res = await fetch(url, opt);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    const cfMitigated = (res.headers.get('cf-mitigated') || '').toLowerCase();
+    if (!res.ok) {
+      const err = new Error('HTTP ' + res.status);
+      err.status = res.status;
+      if (res.status === 403) {
+        if (cfMitigated === 'challenge' || !ct.includes('application/json')) {
+          // Cloudflare 过盾拦截：返回 HTML 验证页而非 JSON
+          err.isCfChallenge = true;
+        } else {
+          const data = await res.json().catch(() => null);
+          err.discourseMessage = data && Array.isArray(data.errors) ? data.errors.join('；') : '';
+          err.isPermissionDenied = true;
+        }
+      }
+      throw err;
+    }
+    if (!ct.includes('application/json')) {
+      // 极少数情况下 res.ok 但返回 HTML 验证页
+      const err = new Error('安全验证已过期');
+      err.status = res.status;
+      err.isCfChallenge = true;
+      throw err;
+    }
     return res.json();
   }
 
@@ -2431,6 +2492,9 @@
 
   /* ============ 14. 弹窗主体 ============ */
   let CURRENT_OVERLAY = null;
+  // 刷新过盾后自动弹回原帖：待恢复话题（sessionStorage，2 分钟有效）
+  const PENDING_TOPIC_KEY = 'ldp_pending_topic';
+  const PENDING_TOPIC_TTL = 120000;
 
   /**
    * openModal(topicId, targetPostNumber)
@@ -2570,6 +2634,7 @@
     CURRENT_OVERLAY = overlay;
     document.body.classList.add('ldp-open');
     const isStale = () => abortController.signal.aborted || CURRENT_OVERLAY !== overlay;
+    let cfAutoRetryCleanup = null;   // 切回本页自动重试监听清理句柄
 
     const modal = overlay.querySelector('.ldp-modal');
     const body = overlay.querySelector('.ldp-body');
@@ -2597,6 +2662,115 @@
         if (maskEl) maskEl.remove();
       }, 260);
     };
+
+    /**
+     * 统一错误渲染：按错误类型给出「居中极简引导页」（Cloudflare 过盾 / 权限不足 / 普通失败）
+     * 同时清理顶栏骨架、更新标题状态文案，避免用户丢失当前帖子上下文。
+     */
+    function renderModalError(err) {
+      hideLoadingUI(true);
+      const titleEl = overlay.querySelector('.ldp-title');
+      const metaEl = overlay.querySelector('.ldp-meta');
+      if (metaEl) metaEl.textContent = `话题 #${topicId}`;
+      const topicUrl = targetPostNumber > 0
+        ? `${BASE}/t/${topicId}/${targetPostNumber}`
+        : `${BASE}/t/${topicId}`;
+      const isCf = !!(err && err.isCfChallenge);
+      const isDenied = !!(err && err.isPermissionDenied);
+      if (titleEl) {
+        titleEl.textContent = isCf ? '安全验证已过期'
+          : (isDenied ? '无权访问此话题' : '加载失败');
+      }
+      if (loadingTip) loadingTip.classList.remove('show');
+      loadUpTip.classList.remove('show');
+      loadDownTip.classList.remove('show');
+
+      if (isCf) {
+        const shieldSvg = '<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>';
+        body.innerHTML = `<div class="ldp-err-view">
+          <span class="ldp-err-icon">${shieldSvg}</span>
+          <h3 class="ldp-err-title">安全验证已过期</h3>
+          <p class="ldp-err-desc">Cloudflare 访问凭证已失效，完成验证后切回本页将自动继续加载</p>
+          <div class="ldp-err-actions">
+            <button type="button" class="ldp-err-btn ldp-err-btn-primary" data-err-act="verify">新标签页验证</button>
+            <button type="button" class="ldp-err-btn ldp-err-btn-secondary" data-err-act="reload">刷新并回到本帖</button>
+            <button type="button" class="ldp-err-btn ldp-err-btn-ghost" data-err-act="retry">重试</button>
+          </div>
+        </div>`;
+        const descEl = body.querySelector('.ldp-err-desc');
+        const registerAutoRetry = () => {
+          if (cfAutoRetryCleanup) return;   // 只注册一次
+          let cleanup;
+          const onBack = () => {
+            if (document.hidden) return;
+            if (!overlay.isConnected || CURRENT_OVERLAY !== overlay) { cleanup(); return; }
+            cleanup();
+            setTimeout(() => { openModal(topicId, targetPostNumber, navCtx); }, 250);
+          };
+          cleanup = () => {
+            document.removeEventListener('visibilitychange', onBack);
+            window.removeEventListener('focus', onBack);
+            cfAutoRetryCleanup = null;
+          };
+          cfAutoRetryCleanup = cleanup;
+          document.addEventListener('visibilitychange', onBack);
+          window.addEventListener('focus', onBack);
+        };
+        const verifyBtn = body.querySelector('[data-err-act="verify"]');
+        if (verifyBtn) verifyBtn.addEventListener('click', () => {
+          try { window.open(topicUrl, '_blank', 'noopener'); } catch (e) { }
+          if (descEl) descEl.textContent = '已在新标签页打开，完成验证后切回本页将自动重试…';
+          registerAutoRetry();
+        });
+        const reloadBtn = body.querySelector('[data-err-act="reload"]');
+        if (reloadBtn) reloadBtn.addEventListener('click', () => {
+          try {
+            sessionStorage.setItem(PENDING_TOPIC_KEY, JSON.stringify({
+              topicId, targetPostNumber: targetPostNumber || 0, ts: Date.now(),
+            }));
+          } catch (e) { }
+          location.reload();
+        });
+        const retryBtn = body.querySelector('[data-err-act="retry"]');
+        if (retryBtn) retryBtn.addEventListener('click', () => {
+          openModal(topicId, targetPostNumber, navCtx);
+        });
+        return;
+      }
+
+      if (isDenied) {
+        const lockSvg = '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+        body.innerHTML = `<div class="ldp-err-view">
+          <span class="ldp-err-icon is-muted">${lockSvg}</span>
+          <h3 class="ldp-err-title">无权访问此话题</h3>
+          <p class="ldp-err-desc">${esc(err.discourseMessage || '该话题可能需要更高信任等级或仅限特定成员访问')}</p>
+          <div class="ldp-err-actions">
+            <a class="ldp-err-btn ldp-err-btn-primary" href="${escAttr(topicUrl)}" target="_blank" rel="noopener noreferrer">新标签页查看原帖</a>
+            <button type="button" class="ldp-err-btn ldp-err-btn-ghost" data-err-act="retry">重试</button>
+          </div>
+        </div>`;
+        const retryBtn = body.querySelector('[data-err-act="retry"]');
+        if (retryBtn) retryBtn.addEventListener('click', () => {
+          openModal(topicId, targetPostNumber, navCtx);
+        });
+        return;
+      }
+
+      const dangerSvg = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="13"/><line x1="12" y1="16.5" x2="12" y2="16.6"/></svg>';
+      body.innerHTML = `<div class="ldp-err-view">
+        <span class="ldp-err-icon is-danger">${dangerSvg}</span>
+        <h3 class="ldp-err-title">加载失败</h3>
+        <p class="ldp-err-desc">${esc(err && err.message ? err.message : '网络请求异常')}</p>
+        <div class="ldp-err-actions">
+          <button type="button" class="ldp-err-btn ldp-err-btn-primary" data-err-act="retry">重试</button>
+          <a class="ldp-err-btn ldp-err-btn-secondary" href="${escAttr(topicUrl)}" target="_blank" rel="noopener noreferrer">新标签页打开原帖</a>
+        </div>
+      </div>`;
+      const retryBtn = body.querySelector('[data-err-act="retry"]');
+      if (retryBtn) retryBtn.addEventListener('click', () => {
+        openModal(topicId, targetPostNumber, navCtx);
+      });
+    }
     const loadingTip = overlay.querySelector('.ldp-loading-tip');
     const loadUpTip = overlay.querySelector('.ldp-load-up-tip');
     const loadDownTip = overlay.querySelector('.ldp-load-down-tip');
@@ -2658,6 +2832,8 @@
     const close = (options) => {
       if (closed) return;
       closed = true;
+      // 清理「切回本页自动重试」的全局监听，避免关窗 / 切换上下篇后残留
+      if (cfAutoRetryCleanup) { cfAutoRetryCleanup(); cfAutoRetryCleanup = null; }
       closeUserCard();
       abortController.abort(); // 取消所有进行中的请求
       observers.forEach((io) => { try { io.disconnect(); } catch (e) { } });
@@ -3139,8 +3315,7 @@
 
         } catch (e) {
           if (e && e.name === 'AbortError') return;
-          hideLoadingUI(true);
-          body.innerHTML = `<div class="ldp-error">加载失败：${esc(e.message)}</div>`;
+          renderModalError(e);
         }
 
         await mePromise;
@@ -3347,9 +3522,8 @@
         // 用户关闭弹框，静默退出
         return;
       }
-      // 加载失败，显示错误
-      hideLoadingUI(true);
-      body.innerHTML = `<div class="ldp-error">加载失败：${esc(err.message)}</div>`;
+      // 加载失败：按错误类型渲染引导页（Cloudflare 过盾 / 权限不足 / 普通失败）
+      renderModalError(err);
     }
   }
 
@@ -3448,6 +3622,29 @@
       openModal(topicId, 0);
     }
   }, true);
+
+  /* ============ 16. 刷新后自动弹回原帖 ============ */
+  function restorePendingTopic() {
+    let raw = null;
+    try {
+      raw = sessionStorage.getItem(PENDING_TOPIC_KEY);
+      // 读取后立刻清除，避免任何异常导致死循环弹窗
+      if (raw) sessionStorage.removeItem(PENDING_TOPIC_KEY);
+    } catch (e) {
+      return;
+    }
+    if (!raw) return;
+    let data = null;
+    try { data = JSON.parse(raw); } catch (e) { return; }
+    if (!data || !(Number(data.topicId) > 0)) return;
+    if (Date.now() - (Number(data.ts) || 0) > PENDING_TOPIC_TTL) return;
+    // 当前仍处于 Cloudflare 拦截页时不要触发
+    if (document.querySelector('#challenge-running, #cf-wrapper')) return;
+    setTimeout(() => {
+      openModal(Number(data.topicId), Number(data.targetPostNumber) || 0);
+    }, 300);
+  }
+  restorePendingTopic();
 })();
 
 /* ============ AI 总结模块（整合自 AI网页内容总结） ============ */
